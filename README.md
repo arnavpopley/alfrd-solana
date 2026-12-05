@@ -115,7 +115,7 @@ Provider status, on-chain success and payment attribution are different guarante
 - The suppliers, their emails and the invoice numbers are invented. No email is sent; the buyer copies the supplier's link.
 - Everything runs on devnet with test USDC. Supplier records are a local JSON file.
 
-**Not built:** the n8n workflow. The server can post each verdict to a webhook (`N8N_WEBHOOK_URL`), but no workflow is connected.
+**n8n (side challenge):** with `N8N_WEBHOOK_URL` set, the desk posts `payee.verified`, `payee.failed` (with the failure code), `payee.wallet_changed` (with the replaced wallet) and `batch.previewed` (with any refused invoices) to an n8n workflow. A post never blocks or delays a payment, and the desk logs it if the webhook does not answer. On 5 December a refused batch (`n8n-check-001`: invoice `INV-4002` to Izmir Cotton Mills blocked) reached our workflow.
 
 ## Next step after the hackathon
 
