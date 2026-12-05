@@ -1,6 +1,8 @@
-# Boomerang
+# Janus
 
 Pay overseas suppliers in stablecoins, but only to a wallet that has sent a test payment back.
+
+Janus is the Roman god of gates, with one face looking out and one looking back. Here the gate stands in front of every supplier payment and checks both ways: a test payment goes out, the supplier sends it back (the boomerang below), and no invoice passes until the return checks out on-chain. Security is the product. The private parts are small and specific: each supplier's link opens only its own record, a supplier asking whether the buyer can pay gets yes or no but never the balance, and API keys and signing stay on the buyer's server. The payments themselves are public on Solana; Janus does not hide them.
 
 ![The buyer sends a 0.01 USDC test payment to the supplier's wallet; the supplier sends it back, signed by its own key; only then is the invoice paid.](templates/shared/boomerang.svg)
 
