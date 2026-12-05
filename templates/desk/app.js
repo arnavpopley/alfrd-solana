@@ -116,6 +116,7 @@ function paint(payee) {
   );
   row.state.replaceChildren(
     badge(payee),
+    payee.failure ? el('code', { class: 'failure-code' }, payee.failure.code) : '',
     payee.payable.ok ? '' : el('small', { class: 'reason' }, payee.payable.reason),
   );
   const actions = el('div', { class: 'cell-actions' });
