@@ -47,6 +47,19 @@ It is not a letter of credit or a line of credit. A Satoshi test guarantees no p
 
 Each failure has a name: `wrong_sender`, `wrong_recipient`, `wrong_amount`, `wrong_mint`, `not_token_transfer`, `tx_failed`, `expired`, `replayed` or `lookalike`.
 
+## Check a proof yourself
+
+Anyone can recheck a supplier's proof from the public chain, without our server or an SDP key:
+
+```sh
+npm ci
+npm run proof -- YP16r2PCHN92zb7wk4YsEEGayfEbgLC6vgV7cUKqYQJNexjf2asCHJ7izqXoYTbXiHz4tFLmvJJRYgKBu4SLZAQ \
+  8XSDaSBMCaywp2P8x1E7hQpBPTBJ7mEKywtD642BvF5vVTpnMbB7J28eo4XkTs8wJdgVxwjTigVAWJ9WhaMS2CX \
+  D9Mqw7a28CBP9bfNVDGSHcZJdoK1BjBEoghGPAc6yoHP DBwH56drgaQvStHfkzBM9PGJivgvdJSND1kc2GkEreSK
+```
+
+The arguments are the test payment, the return, the buyer's address and the supplier's address. It reads both transactions at `finalized` from public devnet and passes only if each leg moved exactly 0.01 test USDC between those two wallets, was signed by its sender, and the return came after the test payment. Give it any other supplier address and it fails.
+
 ## What we proved on devnet
 
 All of this ran live on Solana devnet with test USDC on 5 December 2026:
@@ -56,6 +69,7 @@ All of this ran live on Solana devnet with test USDC on 5 December 2026:
 - a batch to the three verified suppliers was paid and confirmed;
 - approving the same batch again returned the original run and moved no funds;
 - a supplier who submitted another supplier's return transaction failed with `wrong_sender`.
+- a full rehearsal through the browser: a supplier set their wallet, the buyer approved the test, the supplier sent it back, two invoices were paid, and the same batch run again was refused as already existing.
 
 Provider status, on-chain success and payment attribution are different guarantees. The desk treats only a finalised transaction as proof.
 
@@ -66,9 +80,10 @@ Provider status, on-chain success and payment attribution are different guarante
 - `examples/alfrd-kit/payees.ts`: payee records, state changes, the `payable()` rule, look-alike detection and the JSON store.
 - `examples/alfrd-kit/verify.ts`: the verification flow, paying invoices by supplier, the supplier's funds check and an optional n8n webhook.
 - `inspectReturn()` in `src/solana/transactions.ts`: the sender-side on-chain check.
+- `src/solana/proof.ts` and `npm run proof`: the public proof checker.
 - In `examples/alfrd-kit/operations.ts`: the rule that refuses any payout or transfer to an address without a live pass, plus the payee's return transfer.
 - `templates/desk/` (the buyer's desk) and `templates/payee/` (the supplier's page).
-- Offline tests in `tests/web/payees.test.ts`, `tests/web/verify.test.ts` and `tests/kit/inspect-return.test.ts`.
+- Offline tests in `tests/web/payees.test.ts`, `tests/web/verify.test.ts`, `tests/kit/inspect-return.test.ts` and `tests/kit/proof.test.ts`.
 
 **Reused:** the [Alfrd Solana Kit](https://github.com/trilltino/alfrd-solana-kit) (MIT, commit `3521e9d`). It provides the Solana Developer Platform (SDP) client, transfer and batch payout calls, the preview-and-approve flow, the intent store with idempotent references, and the transaction inspector. Its guide is in [KIT.md](KIT.md).
 

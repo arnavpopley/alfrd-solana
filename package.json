@@ -22,6 +22,7 @@
     "agentic": "node integrations/pay-sh/agentic.ts",
     "seller": "node integrations/pay-sh/seller.ts",
     "inspect": "node --env-file-if-exists=.env tools/cli/inspect.ts",
+    "proof": "node tools/cli/proof.ts",
     "test": "node --test \"tests/**/*.test.ts\"",
     "test:coverage": "node --test --experimental-test-coverage \"tests/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
