@@ -67,7 +67,13 @@ export async function startApp(
     evidence: createEvidenceStore(dir),
     publicDir: new URL('../../examples/alfrd-kit/public/', import.meta.url),
     newToken: () => `token-${++tokens}`,
-    fetcher: async () => new Response(JSON.stringify({ id: 1, result: null })),
+    fetcher: async (_url: unknown, init?: { body?: unknown }) =>
+      new Response(
+        JSON.stringify({
+          id: 1,
+          result: String(init?.body).includes('getTokenAccountsByOwner') ? { value: [] } : null,
+        }),
+      ),
     ...(overrides as Partial<WebDeps>),
   });
   const server: Server = createServer((req, res) => void handler(req, res));

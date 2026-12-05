@@ -10,6 +10,8 @@ const returnSig = '1'.repeat(63) + '2';
 const maria = { id: 'maria', name: 'Maria Silva', contact: 'maria@example.com' };
 
 type Chain = {
+  delegate?: string;
+  rpcDown?: boolean;
   finalized?: boolean;
   signer?: string;
   from?: string;
@@ -19,7 +21,25 @@ type Chain = {
 function rpc(chain: Chain = {}) {
   const from = chain.from ?? a;
   return async (_url: unknown, init?: { body?: unknown }) => {
-    const sig = JSON.parse(String(init?.body)).params[0];
+    const request = JSON.parse(String(init?.body));
+    if (request.method === 'getTokenAccountsByOwner') {
+      if (chain.rpcDown) return new Response('down', { status: 503 });
+      const info = {
+        owner: request.params[0],
+        mint: USDC_MINT,
+        state: 'initialized',
+        ...(chain.delegate ? { delegate: chain.delegate } : {}),
+      };
+      return new Response(
+        JSON.stringify({
+          id: 1,
+          result: {
+            value: [{ pubkey: owner, account: { data: { parsed: { info } } } }],
+          },
+        }),
+      );
+    }
+    const sig = request.params[0];
     const balance = (accountIndex: number, account: string, amount: string) => ({
       accountIndex,
       mint: USDC_MINT,
@@ -276,5 +296,39 @@ test('a supplier sees whether the buyer covers an amount, never the balance', as
     assert.equal((await web.call('GET', '/api/payee/funds?t=link-ana&amount=1')).status, 429);
   } finally {
     await web.close();
+  }
+});
+
+test('a wallet with a token delegate fails the test even when the return is perfect', async () => {
+  const { web, token } = await desk({ delegate: b });
+  try {
+    await toProbeSent(web, token);
+    const back = await web.post('/api/payee/return', { token, signature: returnSig });
+    assert.equal(back.json().state, 'failed');
+    assert.equal(back.json().payee.failure.code, 'delegated');
+    assert.match(back.json().payee.failure.reason, new RegExp(b));
+  } finally {
+    await web.close();
+  }
+});
+
+test('a verified supplier whose wallet gains a delegate, or cannot be checked, is not paid', async () => {
+  for (const chain of [{ delegate: b }, { rpcDown: true }]) {
+    const web = await startApp({ now: () => NOW, fetcher: rpc(chain) }, undefined, [
+      verifiedPayee('ana', a),
+    ]);
+    try {
+      const out = await web.post('/api/payees/payout/preview', {
+        reference: 'run-d',
+        recipients: [{ id: 'ana', invoice: 'INV-7', amount: '0.20' }],
+      });
+      assert.equal(out.json().token, undefined);
+      assert.match(
+        out.json().preview.notes[0],
+        chain.delegate ? /INV-7 to ana is blocked: Another address/ : /could not be checked/,
+      );
+    } finally {
+      await web.close();
+    }
   }
 });

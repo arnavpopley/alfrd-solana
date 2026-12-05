@@ -1,6 +1,7 @@
 import { type Client, type Fetch } from '../../src/payments/client.ts';
 import { demoAmount, record, signature, text, units } from '../../src/payments/values.ts';
 import { balance, wallets, type Wallet } from '../../src/payments/wallets.ts';
+import { walletRisks } from '../../src/solana/accounts.ts';
 import { explorer, inspectReturn, inspectTransaction } from '../../src/solana/transactions.ts';
 import { type createOperations, OperationError } from './operations.ts';
 import {
@@ -234,6 +235,8 @@ export function createVerification(deps: VerifyDeps) {
           code: 'replayed',
           reason: 'That transaction is older than this test payment, so it proves nothing new.',
         });
+      const risk = (await walletRisks(address, deps.fetcher))[0];
+      if (risk) return conclude(payee, { ok: false, code: risk.code, reason: risk.reason });
       return conclude(payee, { ok: true, returnSignature: returned });
     },
 

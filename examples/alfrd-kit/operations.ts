@@ -23,6 +23,7 @@ import {
   units,
 } from '../../src/payments/values.ts';
 import { balance, type Wallet } from '../../src/payments/wallets.ts';
+import { walletRisks } from '../../src/solana/accounts.ts';
 import { explorer } from '../../src/solana/transactions.ts';
 import { chainEvidence } from '../../tools/cli/common.ts';
 import { hashInput, type Intent, type IntentStore, type Kind } from './intents.ts';
@@ -171,13 +172,29 @@ export function createOperations(deps: OperationDeps) {
   async function refusals(rows: readonly { reference: string; destination: string }[]) {
     if (!deps.payees) return [];
     const all = await deps.payees.list();
-    return rows.flatMap((row) => {
+    const out: string[] = [];
+    for (const row of rows) {
       const payee = all.find((p) => p.address === row.destination);
-      if (!payee)
-        return [`${row.reference}: this address does not belong to a registered supplier.`];
+      if (!payee) {
+        out.push(`${row.reference}: this address does not belong to a registered supplier.`);
+        continue;
+      }
       const verdict = payable(payee, deps.now());
-      return verdict.ok ? [] : [verdict.reason ?? `${payee.name} is not verified.`];
-    });
+      if (!verdict.ok) {
+        out.push(verdict.reason ?? `${payee.name} is not verified.`);
+        continue;
+      }
+      // A pass can go stale between payments, so the drainer check runs on every payout.
+      try {
+        for (const risk of await walletRisks(row.destination, deps.fetcher))
+          out.push(`Invoice ${row.reference} to ${payee.name} is blocked: ${risk.reason}`);
+      } catch {
+        out.push(
+          `Invoice ${row.reference} to ${payee.name} is blocked: the supplier's wallet could not be checked on-chain. Try again.`,
+        );
+      }
+    }
+    return out;
   }
 
   async function settle(base: Intent, work: () => Promise<Partial<Intent>>) {

@@ -32,6 +32,8 @@ export const FAILURE_CODES = [
   'tx_failed',
   'expired',
   'replayed',
+  'delegated',
+  'frozen',
   'lookalike',
 ] as const;
 export type FailureCode = (typeof FAILURE_CODES)[number];

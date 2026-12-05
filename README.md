@@ -43,9 +43,10 @@ It is not a letter of credit or a line of credit. A Satoshi test guarantees no p
 6. The buyer pays invoices, not addresses: each row is a supplier, an invoice number and an amount. An invoice to a supplier without a live pass is blocked with a reason, for example "Invoice INV-1042 to Monterrey Fittings SA de CV is blocked: the supplier has not set a wallet address." The check runs when the batch is previewed and again when it is approved.
 7. A pass lasts 30 days. Changing the address discards it and starts a new test. An address that starts and ends like another supplier's address (the address-poisoning pattern) is refused for human review.
 8. Re-running a batch with the same reference returns the original run and pays nobody twice.
+   Before every payout, and when a test is judged, the desk also reads the supplier's USDC token accounts on-chain. If another address holds a token approval (a delegate, which is what a wallet drainer asks for) the supplier fails with `delegated`, because passing the test proves control of the key, not that nobody else can move the funds. A frozen account fails with `frozen`. If the check cannot run, the invoice is blocked rather than paid.
 9. The supplier can check that the buyer's wallet covers what they are owed: a yes or no with the time it was checked, and a link to the buyer's wallet in the explorer. It is a balance at one moment, not a guarantee, because the buyer can still move the money.
 
-Each failure has a name: `wrong_sender`, `wrong_recipient`, `wrong_amount`, `wrong_mint`, `not_token_transfer`, `tx_failed`, `expired`, `replayed` or `lookalike`.
+Each failure has a name: `wrong_sender`, `wrong_recipient`, `wrong_amount`, `wrong_mint`, `not_token_transfer`, `tx_failed`, `expired`, `replayed`, `delegated`, `frozen` or `lookalike`.
 
 ## Check a proof yourself
 
@@ -81,6 +82,7 @@ Provider status, on-chain success and payment attribution are different guarante
 - `examples/alfrd-kit/verify.ts`: the verification flow, paying invoices by supplier, the supplier's funds check and an optional n8n webhook.
 - `inspectReturn()` in `src/solana/transactions.ts`: the sender-side on-chain check.
 - `src/solana/proof.ts` and `npm run proof`: the public proof checker.
+- `src/solana/accounts.ts`: the token-delegate and frozen-account check.
 - In `examples/alfrd-kit/operations.ts`: the rule that refuses any payout or transfer to an address without a live pass, plus the payee's return transfer.
 - `templates/desk/` (the buyer's desk) and `templates/payee/` (the supplier's page).
 - Offline tests in `tests/web/payees.test.ts`, `tests/web/verify.test.ts`, `tests/kit/inspect-return.test.ts` and `tests/kit/proof.test.ts`.
@@ -91,7 +93,8 @@ Provider status, on-chain success and payment attribution are different guarante
 
 - The demo suppliers' wallets are sandbox wallets in our own SDP project, so the "send it back" button returns the payment through SDP on their behalf. A real supplier would send it from their own wallet and paste the transaction signature; the page supports this, but we have not run it on devnet.
 - The suppliers, their emails and the invoice numbers are invented. No email is sent; the buyer copies the supplier's link.
-- Everything runs on devnet with test USDC. Payee records are a local JSON file.
+- Everything runs on devnet with test USDC. Supplier records are a local JSON file.
+- The delegate check has run on devnet against clean wallets only. SDP has no way to set a delegate on a sandbox wallet, so the blocked path is covered by offline tests, not a live run.
 
 **Not built:** the n8n workflow. The server can post each verdict to a webhook (`N8N_WEBHOOK_URL`), but no workflow is connected.
 
