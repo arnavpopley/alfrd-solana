@@ -45,6 +45,25 @@ function badge(payee) {
   return el('span', { class: 'status', 'data-progress': tone }, label);
 }
 
+async function allowChange(payee) {
+  say();
+  const sure = confirm(
+    'Allow ' +
+      payee.name +
+      ' to change its wallet? Do this only after confirming the change with them on a contact you already hold (' +
+      payee.contact +
+      '), never one given in the request. The new wallet must pass its own test before any invoice is paid.',
+  );
+  if (!sure) return;
+  try {
+    await api('/api/payees/allow-change', { id: payee.id });
+    say('ok', payee.name + ' may now set a new wallet. It will need a new test.');
+  } catch (error) {
+    say('error', error.message, error);
+  }
+  await refresh();
+}
+
 async function sendProbe(payee) {
   say();
   try {
@@ -118,6 +137,17 @@ function paint(payee) {
     badge(payee),
     payee.failure ? el('code', { class: 'failure-code' }, payee.failure.code) : '',
     payee.payable.ok ? '' : el('small', { class: 'reason' }, payee.payable.reason),
+    payee.walletChange
+      ? el(
+          'small',
+          { class: 'reason wallet-change' },
+          'Wallet changed from ' +
+            short(payee.walletChange.from) +
+            ' on ' +
+            new Date(payee.walletChange.at).toLocaleString() +
+            '. Confirm it with the supplier on a contact you already hold.',
+        )
+      : '',
   );
   const actions = el('div', { class: 'cell-actions' });
   if (payee.status === 'verified' && payee.proof) {
@@ -138,6 +168,15 @@ function paint(payee) {
             'Test returned',
           ),
     );
+    if (payee.changeAllowed)
+      actions.append(
+        el('span', { class: 'aside' }, 'Change allowed, waiting for the supplier'),
+        copyButton(() => location.origin + payee.link, 'Copy supplier link'),
+      );
+    else
+      actions.append(
+        el('button', { type: 'button', onclick: () => allowChange(payee) }, 'Allow wallet change'),
+      );
   } else {
     actions.append(
       copyButton(() => location.origin + payee.link, 'Copy supplier link'),

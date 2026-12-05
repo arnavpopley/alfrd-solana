@@ -215,8 +215,13 @@ function show(payee) {
     else panel.append(el('h2', {}, 'Where should you be paid?'));
     panel.append(addressForm('Save address'));
   }
-  const change =
-    payee.address && payee.status !== 'failed'
+  const change = payee.locked
+    ? el(
+        'p',
+        { class: 'aside' },
+        'This wallet is locked because it passed its test. To change it, ask your customer to allow a change; they will confirm it with you first.',
+      )
+    : payee.address && payee.status !== 'failed'
       ? el(
           'details',
           {},

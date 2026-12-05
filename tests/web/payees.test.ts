@@ -87,9 +87,12 @@ test('a pass lapses after its lifetime', () => {
   assert.match(later.reason ?? '', /expired/);
 });
 
-test('changing the address throws away the old pass and starts a new test', () => {
+test('a verified wallet is locked; once the buyer allows it, a change starts a new test', () => {
   const p = verified();
-  const moved = withAddress(p, b, [a], T0 + 60_000);
+  assert.throws(() => withAddress(p, b, [], T0 + 30_000), /locked/);
+  const moved = withAddress({ ...p, changeAllowed: true }, b, [a], T0 + 60_000);
+  assert.equal(moved.changeAllowed, false);
+  assert.equal(moved.walletChange?.from, p.address);
   assert.equal(moved.address, b);
   assert.equal(moved.status, 'unverified');
   assert.equal(moved.proof, null);

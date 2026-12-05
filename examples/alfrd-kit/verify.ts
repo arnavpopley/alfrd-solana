@@ -9,6 +9,7 @@ import {
   deskView,
   FAILURE_CODES,
   type FailureCode,
+  LOCKED_REASON,
   payable,
   type Payee,
   type PayeeStore,
@@ -18,6 +19,7 @@ import {
   type Verdict,
   withAddress,
   withProbe,
+  walletLocked,
   withVerdict,
 } from './payees.ts';
 
@@ -184,12 +186,32 @@ export function createVerification(deps: VerifyDeps) {
       const payee = await byToken(body.token);
       const payer = deps.sdp().wallet.address;
       const next = await payees.update(payee.id, (p, all) => {
+        if (walletLocked(p)) throw new OperationError(409, LOCKED_REASON);
         if (body.address === payer) throw new Error('That is the paying wallet');
         const others = all.flatMap((o) => (o.id !== p.id && o.address ? [o.address] : []));
         return withAddress(p, body.address, others, deps.now());
       });
       announce(next);
+      if (next.walletChange?.at === next.updatedAt)
+        deps.notify?.({
+          event: 'payee.wallet_changed',
+          payee: { id: next.id, name: next.name, address: next.address },
+          from: next.walletChange.from,
+          at: next.updatedAt,
+        });
       return { payee: payeeView(next) };
+    },
+
+    // The buyer's deliberate unlock, made after confirming the change with the supplier on a
+    // contact already on file. The new wallet still has to pass its own test.
+    async allowChange(body: Record<string, unknown>) {
+      const payee = await byId(body.id);
+      if (payee.status !== 'verified')
+        throw new OperationError(409, `${payee.name}'s wallet is not locked.`);
+      const next = await payees.update(payee.id, (p) =>
+        p.status === 'verified' ? { ...p, changeAllowed: true, updatedAt: stamp() } : p,
+      );
+      return { payee: deskView(next, deps.now()) };
     },
 
     // The probe moves funds, so it takes the same preview and approval as any transfer.

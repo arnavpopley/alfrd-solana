@@ -450,3 +450,36 @@ test('a signed challenge does not pass a wallet with a token delegate', async ()
     await web.close();
   }
 });
+
+test('a verified wallet is locked: the link alone cannot swap it, only a buyer unlock can', async () => {
+  const events: Record<string, unknown>[] = [];
+  const web = await startApp({ now: () => NOW, notify: (event) => events.push(event) }, undefined, [
+    verifiedPayee('ana', a),
+  ]);
+  try {
+    const swap = await web.post('/api/payee/address', { token: 'link-ana', address: b });
+    assert.equal(swap.status, 409);
+    assert.match(swap.json().error, /locked/);
+    const page = await web.call('GET', '/api/payee?t=link-ana');
+    assert.equal(page.json().payee.locked, true);
+    assert.equal((await web.payees.get('ana'))?.address, a);
+
+    const unlock = await web.post('/api/payees/allow-change', { id: 'ana' });
+    assert.equal(unlock.status, 200);
+    assert.equal(unlock.json().payee.changeAllowed, true);
+
+    const moved = await web.post('/api/payee/address', { token: 'link-ana', address: b });
+    assert.equal(moved.status, 200);
+    assert.equal(moved.json().payee.status, 'unverified');
+    assert.equal(moved.json().payee.locked, false);
+    const desk = (await web.call('GET', '/api/payees')).json().payees[0];
+    assert.equal(desk.changeAllowed, false, 'the unlock is spent by one change');
+    assert.equal(desk.walletChange.from, a);
+    assert.equal(desk.payable.ok, false, 'the new wallet is not paid until it passes');
+    assert.ok(events.some((e) => e.event === 'payee.wallet_changed' && e.from === a));
+
+    assert.equal((await web.post('/api/payees/allow-change', { id: 'ana' })).status, 409);
+  } finally {
+    await web.close();
+  }
+});

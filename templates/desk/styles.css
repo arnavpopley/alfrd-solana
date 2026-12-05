@@ -131,6 +131,10 @@ td .reason {
   color: var(--muted);
   font-size: 0.8rem;
 }
+td .wallet-change {
+  color: var(--bad);
+  font-weight: 600;
+}
 .failure-code {
   margin-left: 0.4rem;
   padding: 0.1rem 0.4rem;

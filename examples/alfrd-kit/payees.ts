@@ -66,6 +66,11 @@ export interface Payee {
   probe: Probe | null;
   proof: Proof | null;
   failure: { code: FailureCode; reason: string } | null;
+  // A verified wallet is locked: the private link alone cannot move it, because whoever holds
+  // the link could otherwise swap in their own wallet and pass the test with it. Only the
+  // buyer sets this, and it is spent by the next address change.
+  changeAllowed?: boolean;
+  walletChange?: { from: string; at: string } | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -98,6 +103,7 @@ export function parsePayee(value: unknown): Payee {
   const probe = r.probe === null ? null : record(r.probe);
   const proof = r.proof === null ? null : record(r.proof);
   const failure = r.failure === null ? null : record(r.failure);
+  const change = r.walletChange ? record(r.walletChange) : null;
   if (typeof r.attempt !== 'number' || !Number.isSafeInteger(r.attempt) || r.attempt < 0)
     throw new Error('Invalid attempt count');
   return {
@@ -126,6 +132,8 @@ export function parsePayee(value: unknown): Payee {
       code: state(failure.code, FAILURE_CODES),
       reason: note(failure.reason) ?? 'Failed',
     },
+    changeAllowed: r.changeAllowed === true,
+    walletChange: change && { from: address(change.from), at: date(change.at) },
     createdAt: date(r.createdAt),
     updatedAt: date(r.updatedAt),
   };
@@ -148,10 +156,16 @@ export function newPayee(
     probe: null,
     proof: null,
     failure: null,
+    changeAllowed: false,
+    walletChange: null,
     createdAt: iso(nowMs),
     updatedAt: iso(nowMs),
   };
 }
+
+export const walletLocked = (p: Payee) => p.status === 'verified' && !p.changeAllowed;
+export const LOCKED_REASON =
+  'This wallet passed its test and is locked. Ask your customer to allow a change.';
 
 // Two addresses that share their first and last four characters look the same in a
 // shortened display. Address poisoning relies on exactly that, so it is refused outright.
@@ -168,10 +182,17 @@ export function withAddress(
   nowMs: number,
 ): Payee {
   const next = address(value);
+  if (walletLocked(payee)) throw new Error(LOCKED_REASON);
   if (others.includes(next)) throw new Error('That address already belongs to another supplier');
+  const moved = payee.status === 'verified' && payee.address !== null && payee.address !== next;
   const base = {
     ...payee,
     address: next,
+    changeAllowed: false,
+    walletChange:
+      moved && payee.address
+        ? { from: payee.address, at: iso(nowMs) }
+        : (payee.walletChange ?? null),
     attempt: payee.attempt + 1,
     probe: null,
     proof: null,
@@ -273,6 +294,7 @@ export const payeeView = (p: Payee) => ({
   },
   proof: p.proof,
   failure: p.failure,
+  locked: walletLocked(p),
 });
 // What the payer's desk sees. It includes the private link so the payer can pass it on.
 export const deskView = (p: Payee, nowMs: number) => ({
@@ -280,6 +302,8 @@ export const deskView = (p: Payee, nowMs: number) => ({
   contact: p.contact,
   link: `/template/payee/?t=${p.token}`,
   payable: payable(p, nowMs),
+  changeAllowed: p.changeAllowed === true,
+  walletChange: p.walletChange ?? null,
 });
 
 export interface PayeeStore {

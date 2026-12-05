@@ -257,6 +257,7 @@ export function createHandler(deps: WebDeps) {
       const action = {
         '/api/payees': verification.create,
         '/api/payee/address': verification.setAddress,
+        '/api/payees/allow-change': verification.allowChange,
         '/api/payee/return': verification.giveBack,
         '/api/payee/sign': verification.signChallenge,
         '/api/payees/probe/preview': verification.probePreview,
