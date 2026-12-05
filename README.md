@@ -27,7 +27,7 @@ It is not a letter of credit or a line of credit. A Satoshi test guarantees no p
 
 **Why Solana:** on most chains a test payment takes minutes and costs a real fee, so it is kept for large transfers. On Solana it settles in about a second for a fraction of a cent, so every payee can take it.
 
-**Why not a signed message?** A signature proves control of the key, but not that the wallet can receive the token, and some wallets cannot sign messages. A returned transfer proves both, and on Solana it is about as fast.
+**Why a returned payment first, and a signed message only as the fallback?** A signature proves control of the key, but not that the wallet can receive and send the token, and some wallets cannot sign messages. A returned transfer proves both, and on Solana it is about as fast. A supplier whose wallet holds no SOL for the fee signs instead; its test payment must still have arrived on-chain.
 
 ## How it works
 
@@ -103,7 +103,7 @@ Provider status, on-chain success and payment attribution are different guarante
 
 **Mocked**
 
-- Four demo suppliers' wallets are sandbox wallets in our own SDP project, so the "send it back" button returns the payment through SDP on their behalf. One supplier, Valparaiso Copper, has a plain key held outside SDP; it proved control by signing the challenge, with the signature made by a script standing in for a wallet app. Pasting a return transaction sent from a supplier's own wallet is supported but has not been run on devnet, because the public SOL faucet was exhausted at the venue.
+- Four demo suppliers' wallets are sandbox wallets in our own SDP project, so the "send it back" button returns the payment through SDP on their behalf. One supplier, Valparaiso Copper, has a plain key held outside SDP; it proved control by signing the challenge, with the signature made by a script standing in for a wallet app. Pasting a return transaction sent from a supplier's own wallet is supported and covered by offline tests, but has not been run on devnet: the public devnet SOL faucet refused further requests from the venue's network, so we could not fund an outside wallet's fee. The same self-custody case is proven live through the fee-free signed challenge above.
 - The suppliers, their emails and the invoice numbers are invented. No email is sent; the buyer copies the supplier's link.
 - Everything runs on devnet with test USDC. Supplier records are a local JSON file.
 - The delegate check has run on devnet against clean wallets only. SDP has no way to set a delegate on a sandbox wallet, so the blocked path is covered by offline tests, not a live run.
