@@ -28,9 +28,22 @@ Say first that the technique exists: exchanges use it for withdrawals, and compl
 - That it replaces letters of credit or lines of credit. A letter of credit is a bank's promise that the seller gets paid, and a line of credit is borrowing. A Satoshi test guarantees no payment, no funds, and no delivery.
 - "Nothing like this exists", "first", or "quantum-safe".
 
-## Optional feature: proof of funds
+## B2B changes to make now, in order
 
-Build this only after the core path (verify, then pay, with no double payment) has run on devnet.
+The core path has run on devnet, so these are next. Stop adding features at 14:00. Run the three checks before each push.
+
+1. **Wording on screen and in the README.** Say "buyer" for the paying side and "supplier" for the paid side in every visible label, message, and heading in `templates/desk/`, `templates/payee/`, and `README.md`. Leave code identifiers such as `payee` alone; renaming them is risk for no gain.
+2. **Pay invoices, not people.** On the desk, each payout row gets an invoice number next to the supplier and the amount. Send it as that row's `reference` in `payoutPreview` in `examples/alfrd-kit/verify.ts` (it is `payee.id` today). It must stay unique per row and match the kit's reference pattern, so validate it and fall back to the supplier ID when it is blank. Show it in the preview and in the per-recipient status.
+3. **Refusal message in B2B terms.** A refused row should read like "Invoice INV-1042 to Porto Textiles is blocked: the supplier's wallet has not passed the test."
+4. **Demo data.** Use invented overseas company names as suppliers. Keep one supplier unverified and one failed, so the video can show a blocked invoice and a named failure.
+5. **Proof of funds** (the feature below). Do this last.
+6. **README claim.** Replace the claim with the wording in "The claim" above, and change "the platform this track runs on activates a recipient from a typed address" to "the starter kit for this track", unless a mentor confirms it for the platform.
+
+## Feature: proof of funds
+
+Build this only after steps 1 to 4 above.
+
+**Simplest version to build:** a "check the buyer's funds" box on the supplier's page. The supplier types the amount they are owed and gets yes or no. Add `GET /api/payee/funds` taking the supplier's link token and an amount, returning `{ covers, asOf, buyer }`. Never return the exact balance.
 
 - **What it does:** on the supplier's page, show whether the buyer's wallet holds enough test USDC to cover the supplier's pending payment, with the time it was checked.
 - **Why:** it makes verification two-way. The buyer checks the supplier's wallet, and the supplier checks the buyer's funds.
