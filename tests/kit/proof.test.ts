@@ -109,7 +109,7 @@ test('a signed-message proof passes only for the supplier key over this exact ch
   const signWith = (text: string) => base58Encode(sign(null, Buffer.from(text), privateKey));
   const fetcher = chain({ [probe]: { from: buyer, time: 100 } });
   const realChain = async (url: unknown, init?: { body?: unknown }) => {
-    const reply = await (await fetcher(url, init)).json();
+    const reply = (await (await fetcher(url, init)).json()) as any;
     if (reply.result) {
       const swap = (o: string) => (o === supplier ? wallet : o);
       for (const k of reply.result.transaction.message.accountKeys) k.pubkey = swap(k.pubkey);
