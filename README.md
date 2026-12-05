@@ -1,4 +1,8 @@
-# Verified payouts
+# Boomerang
+
+Pay overseas suppliers in stablecoins, but only to a wallet that has sent a test payment back.
+
+![The buyer sends a 0.01 USDC test payment to the supplier's wallet; the supplier sends it back, signed by its own key; only then is the invoice paid.](templates/shared/boomerang.svg)
 
 **Team qs2 · Alfrd Hackathon · Solana track (Money That Moves) · 5 December 2026**
 

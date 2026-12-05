@@ -5,17 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'"
     />
     <meta name="referrer" content="no-referrer" />
-    <title>Verified payouts · Buyer desk</title>
+    <title>Boomerang · Buyer desk</title>
     <link rel="stylesheet" href="../shared/base.css" />
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
     <header>
       <div class="brand">
-        <strong>Verified payouts</strong>
+        <strong>Boomerang</strong>
         <small>Supplier payments</small>
       </div>
       <div class="header-end">
@@ -37,6 +37,13 @@
           <li>Proof checked on-chain</li>
           <li>You approve every payment</li>
         </ul>
+        <img
+          class="schematic"
+          src="../shared/boomerang.svg"
+          width="720"
+          height="250"
+          alt="The buyer sends a 0.01 USDC test payment to the supplier’s wallet; the supplier sends it back, signed by its own key; only then is the invoice paid."
+        />
       </div>
       <section id="readiness" class="readiness" aria-live="polite" hidden></section>
       <div id="notice" class="notice" role="status" hidden></div>

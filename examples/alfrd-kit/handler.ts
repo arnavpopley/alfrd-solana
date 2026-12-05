@@ -44,6 +44,7 @@ const TEMPLATE_FILES = [
   'shared/kit.js',
   'shared/workflow.js',
   'shared/base.css',
+  'shared/boomerang.svg',
 ];
 const PAGE_FILES = new Map<string, [file: string, type: string]>([
   ['/', ['index.html', 'text/html; charset=utf-8']],
@@ -69,7 +70,9 @@ const PAGE_FILES = new Map<string, [file: string, type: string]>([
             ? 'text/html; charset=utf-8'
             : file.endsWith('.css')
               ? 'text/css; charset=utf-8'
-              : 'text/javascript; charset=utf-8',
+              : file.endsWith('.svg')
+                ? 'image/svg+xml'
+                : 'text/javascript; charset=utf-8',
         ],
       ] as [string, [string, string]],
   ),

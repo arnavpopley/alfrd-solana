@@ -60,3 +60,16 @@ h1 {
 details {
   margin-top: 1rem;
 }
+
+.schematic {
+  display: block;
+  width: 100%;
+  max-width: 720px;
+  height: auto;
+  margin: 1.25rem 0 0.5rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  .schematic {
+    display: none;
+  }
+}

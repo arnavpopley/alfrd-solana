@@ -237,3 +237,16 @@ td .wallet-change {
 .payout-workspace > div {
   min-width: 0;
 }
+
+.schematic {
+  display: block;
+  width: 100%;
+  max-width: 720px;
+  height: auto;
+  margin: 1.25rem 0 0.5rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  .schematic {
+    display: none;
+  }
+}

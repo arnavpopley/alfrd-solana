@@ -65,7 +65,7 @@ await run(async () => {
     server.once('error', reject);
     server.listen(port, '127.0.0.1', resolve);
   });
-  console.log(`Verified payouts desk: http://localhost:${port}/template/desk/`);
+  console.log(`Boomerang buyer desk: http://localhost:${port}/template/desk/`);
   for (const track of ['payouts', 'invoices', 'agentic'])
     console.log(`Starter: http://localhost:${port}/template/${track}/`);
   const startUrl = `http://localhost:${port}${startPath ?? ''}`;
