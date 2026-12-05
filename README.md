@@ -21,6 +21,8 @@ The Satoshi test replaces the manual supplier-detail check: the call-back or ban
 
 The technique itself exists: exchanges use it for withdrawals, and compliance vendors sell it. What is different here is that it sits in front of ordinary supplier payments, runs automatically in both directions, and is on by default.
 
+What the test proves is that the wallet can receive USDC and is controlled by whoever holds the supplier's private link. The buyer must send that link to a contact already on file, the same rule a call-back follows: use the number you had before the change, not the one in the email. A "we have changed our payment details" message cannot redirect a payment by itself, because a new address discards the pass and the buyer has to approve a fresh test to it.
+
 It is not a letter of credit or a line of credit. A Satoshi test guarantees no payment, no funds and no delivery; it only proves that a wallet can receive USDC and is controlled by the supplier who named it.
 
 **Why Solana:** on most chains a test payment takes minutes and costs a real fee, so it is kept for large transfers. On Solana it settles in about a second for a fraction of a cent, so every payee can take it.
