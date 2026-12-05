@@ -247,7 +247,7 @@ export function payable(payee: Payee, nowMs: number): { ok: boolean; reason: str
       reason:
         payee.status === 'failed'
           ? `${payee.name} failed the wallet test: ${payee.failure?.reason ?? 'unknown reason'}`
-          : `${payee.name} has not proved control of their wallet yet.`,
+          : `${payee.name} has not passed the wallet test yet.`,
     };
   if (Date.parse(payee.proof.expiresAt) <= nowMs)
     return { ok: false, reason: `${payee.name}'s wallet test has expired. Run it again.` };

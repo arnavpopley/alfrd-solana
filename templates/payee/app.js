@@ -132,7 +132,13 @@ function show(payee) {
       el(
         'p',
         { class: 'aside' },
-        'Valid until ' + new Date(payee.proof.expiresAt).toLocaleDateString() + '.',
+        'Valid until ' +
+          new Date(payee.proof.expiresAt).toLocaleDateString(undefined, {
+            day: 'numeric',
+            month: 'long',
+            year: 'numeric',
+          }) +
+          '.',
       ),
     );
   } else if (payee.status === 'probe_sent') {

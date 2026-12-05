@@ -51,15 +51,15 @@ This is not a new technique. Exchanges call it a Satoshi test, compliance vendor
 
 **Still unverified:** whether SDP itself has an ownership check somewhere outside the kit. Ask a mentor. If it does, drop that part of the claim.
 
-## Status (12:50)
+## Status (13:10)
 
-**Done, tested offline and proven on devnet:** pieces 2, 3 and 4. See the README's "What we proved on devnet". The kit's single-transfer route is gated too, so no route pays an unverified address; only the wallet test itself is exempt.
+The locked positioning in `PITCH.md` supersedes the claims below. Everything in its B2B list is built, plus `npm run proof` (a public proof checker) and a token-delegate check. The video script and shot list are in `VIDEO.md`.
 
-**Devnet state:** the payer is `cwlt_92927e19-395a-41cf-bc1d-1ee9e9a6fd34`, holding about 19.69 test USDC. Payees Maria, Ben and Chen are verified; Dana has no address (use her live in the video with sandbox wallet `7DJsuj61nds9KcZ2ojGtktD5hd7C7AKKAom92L1Nep5c`); Omar failed with `wrong_sender`. Batch reference `trial-001` is used, so record with `run-001`. Payee records live in `runs/` on the laptop that ran the demo.
+**Devnet state:** the buyer wallet is `cwlt_92927e19-395a-41cf-bc1d-1ee9e9a6fd34`, holding about 19.59 test USDC. Porto Textiles, Lagos Leatherworks and Hai Phong Ceramics are verified. Monterrey Fittings has no wallet yet; verify it live in the video with sandbox wallet `7DJsuj61nds9KcZ2ojGtktD5hd7C7AKKAom92L1Nep5c`. Izmir Cotton Mills failed with `wrong_sender`. Run references `trial-001` and `rehearsal-001` are used, so record with `run-001`. Supplier records live in `runs/` on the laptop that ran the demo.
 
-**Not done:** the n8n workflow (the webhook hook exists), the video, and the team section of the README.
+**Not done:** the n8n workflow (the webhook hook exists) and the video.
 
-**Learned:** SDP sponsors fees, so no wallet needs SOL. The devnet RPC airdrop is closed; use `faucet.solana.com` if SOL is ever needed.
+**Learned:** SDP sponsors fees, so no wallet needs SOL. The devnet RPC airdrop is closed.
 
 The section below is the original plan, kept for reference.
 
