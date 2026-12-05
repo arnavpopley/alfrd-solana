@@ -1,0 +1,9 @@
+node_modules/
+.env
+.env.*
+!.env.example
+*.local.json
+.agents/skills/
+.claude/skills/
+runs/
+RELEASE.md
