@@ -2,16 +2,26 @@
 
 **Alfrd Hackathon · Solana track (Money That Moves) · 5 December 2026**
 
-A stablecoin payout desk on Solana devnet where nobody is paid until their wallet passes an automatic, two-way test payment. The payer adds people by name and never types an address. Each payee sets their own address, receives 0.01 test USDC and sends it back. The desk then checks on-chain that the return left that exact address before it lets them into a payout batch.
+For a buyer paying overseas suppliers in stablecoins: a supplier's wallet must pass an automatic, two-way test payment (a Satoshi test) before any invoice is paid to it. The buyer adds suppliers by name and never types an address. Each supplier sets their own wallet, receives 0.01 test USDC and sends it back, and the desk checks on-chain that the return left that exact address before it pays any invoice to it.
 
 - **Video:** _link to be added_
-- **Proof a judge can open:** [test payment to a payee](https://explorer.solana.com/tx/YP16r2PCHN92zb7wk4YsEEGayfEbgLC6vgV7cUKqYQJNexjf2asCHJ7izqXoYTbXiHz4tFLmvJJRYgKBu4SLZAQ?cluster=devnet), [the same payee returning it](https://explorer.solana.com/tx/8XSDaSBMCaywp2P8x1E7hQpBPTBJ7mEKywtD642BvF5vVTpnMbB7J28eo4XkTs8wJdgVxwjTigVAWJ9WhaMS2CX?cluster=devnet), and [a batch payout to three verified payees](https://explorer.solana.com/tx/2UGPeAa1yerwbVSzGSf3bduo54iTkD4KGHJTR8pANQbRtgWTjMp5bbpkkZirCxQrVGnp8qVWJGHH62H4vvdms122?cluster=devnet).
+- **Proof a judge can open** (Solana devnet, token: test USDC, mint `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`):
+  - [Test payment to a supplier](https://explorer.solana.com/tx/YP16r2PCHN92zb7wk4YsEEGayfEbgLC6vgV7cUKqYQJNexjf2asCHJ7izqXoYTbXiHz4tFLmvJJRYgKBu4SLZAQ?cluster=devnet): expect 0.01 USDC from the buyer `D9Mqw7a2…6yoHP` to the supplier `DBwH56dr…2GkEreSK`.
+  - [The supplier returning it](https://explorer.solana.com/tx/8XSDaSBMCaywp2P8x1E7hQpBPTBJ7mEKywtD642BvF5vVTpnMbB7J28eo4XkTs8wJdgVxwjTigVAWJ9WhaMS2CX?cluster=devnet): expect 0.01 USDC from `DBwH56dr…2GkEreSK`, signed by it, back to the buyer.
+  - [A batch payout to three verified suppliers](https://explorer.solana.com/tx/2UGPeAa1yerwbVSzGSf3bduo54iTkD4KGHJTR8pANQbRtgWTjMp5bbpkkZirCxQrVGnp8qVWJGHH62H4vvdms122?cluster=devnet): expect 0.10 USDC to each of three supplier wallets.
+  - Test SOL only covers fees, and SDP sponsored them in our runs. Both tokens are free devnet tokens.
 
 ## The problem
 
-A stablecoin payment sent to a wrong or poisoned address is gone for good. Today the usual safeguard is manual: the payer sends a small test amount, then waits for a "got it" in chat. Mainstream payout tools ask the payer to check the address by hand, and the platform this track runs on activates a recipient from a typed address.
+A stablecoin payment cannot be recalled, and nothing checks a wallet address against the supplier it is meant for. A fake "we have changed our payment details" message is enough to redirect an invoice payment for good. Mainstream payout tools ask the buyer to check the address by hand, and the starter kit for this track activates a recipient from a typed address.
 
-This is not a new idea. Exchanges call it a Satoshi test, and compliance vendors sell wallet-ownership checks as an add-on. What we built is an open-source version that is **two-way, automatic and on by default**: no payee is payable until they pass.
+## The claim
+
+The Satoshi test replaces the manual supplier-detail check: the call-back or bank confirmation letter a finance team uses before paying a new or changed supplier account. That check exists to stop invoice-redirection fraud, which is what this product stops.
+
+The technique itself exists: exchanges use it for withdrawals, and compliance vendors sell it. What is different here is that it sits in front of ordinary supplier payments, runs automatically in both directions, and is on by default.
+
+It is not a letter of credit or a line of credit. A Satoshi test guarantees no payment, no funds and no delivery; it only proves that a wallet can receive USDC and is controlled by the supplier who named it.
 
 **Why Solana:** on most chains a test payment takes minutes and costs a real fee, so it is kept for large transfers. On Solana it settles in about a second for a fraction of a cent, so every payee can take it.
 
@@ -19,18 +29,19 @@ This is not a new idea. Exchanges call it a Satoshi test, and compliance vendors
 
 ## How it works
 
-1. The payer adds a payee by name and email. There is no address field on the payer's side.
-2. The payee opens a private link and sets their own wallet address.
-3. The payer approves a 0.01 test USDC payment to that address. This proves the wallet can receive USDC.
-4. The payee sends it back. This proves they control the wallet.
-5. The server reads the finalised return transaction and passes the payee only if all of these hold:
-   - the payee's address signed it;
+1. The buyer adds a supplier by name and accounts email. There is no address field on the buyer's side.
+2. The supplier opens a private link and sets their own wallet address.
+3. The buyer approves a 0.01 test USDC payment to that address. This proves the wallet can receive USDC.
+4. The supplier sends it back. This proves they control the wallet.
+5. The server reads the finalised return transaction and passes the supplier only if all of these hold:
+   - the supplier's address signed it;
    - exactly 0.01 USDC left token accounts owned by that address;
-   - exactly 0.01 USDC reached the payer;
+   - exactly 0.01 USDC reached the buyer;
    - the transaction is newer than the test payment, so an old one cannot be replayed.
-6. Only payees with a live pass can be paid. A batch that includes anyone else is refused with a named reason, both when it is previewed and again when it is approved.
-7. A pass lasts 30 days. Changing the address discards it and starts a new test. An address that starts and ends like another payee's address (the address-poisoning pattern) is refused for human review.
+6. The buyer pays invoices, not addresses: each row is a supplier, an invoice number and an amount. An invoice to a supplier without a live pass is blocked with a reason, for example "Invoice INV-1042 to Monterrey Fittings SA de CV is blocked: the supplier has not set a wallet address." The check runs when the batch is previewed and again when it is approved.
+7. A pass lasts 30 days. Changing the address discards it and starts a new test. An address that starts and ends like another supplier's address (the address-poisoning pattern) is refused for human review.
 8. Re-running a batch with the same reference returns the original run and pays nobody twice.
+9. The supplier can check that the buyer's wallet covers what they are owed: a yes or no with the time it was checked, and a link to the buyer's wallet in the explorer. It is a balance at one moment, not a guarantee, because the buyer can still move the money.
 
 Each failure has a name: `wrong_sender`, `wrong_recipient`, `wrong_amount`, `wrong_mint`, `not_token_transfer`, `tx_failed`, `expired`, `replayed` or `lookalike`.
 
@@ -38,11 +49,11 @@ Each failure has a name: `wrong_sender`, `wrong_recipient`, `wrong_amount`, `wro
 
 All of this ran live on Solana devnet with test USDC on 5 December 2026:
 
-- three payees passed the test; the first took about 8 seconds from approval to verified;
-- a batch including a payee with no address was refused with the reason "has not set a wallet address";
-- a batch to the three verified payees was paid and confirmed;
+- three suppliers passed the test; the first took about 8 seconds from approval to verified;
+- a batch including a supplier with no address was refused with the reason "has not set a wallet address";
+- a batch to the three verified suppliers was paid and confirmed;
 - approving the same batch again returned the original run and moved no funds;
-- a payee who submitted another payee's return transaction failed with `wrong_sender`.
+- a supplier who submitted another supplier's return transaction failed with `wrong_sender`.
 
 Provider status, on-chain success and payment attribution are different guarantees. The desk treats only a finalised transaction as proof.
 
@@ -51,21 +62,25 @@ Provider status, on-chain success and payment attribution are different guarante
 **Built today**
 
 - `examples/alfrd-kit/payees.ts`: payee records, state changes, the `payable()` rule, look-alike detection and the JSON store.
-- `examples/alfrd-kit/verify.ts`: the verification flow, the desk's payout-by-name and an optional n8n webhook.
+- `examples/alfrd-kit/verify.ts`: the verification flow, paying invoices by supplier, the supplier's funds check and an optional n8n webhook.
 - `inspectReturn()` in `src/solana/transactions.ts`: the sender-side on-chain check.
 - In `examples/alfrd-kit/operations.ts`: the rule that refuses any payout or transfer to an address without a live pass, plus the payee's return transfer.
-- `templates/desk/` (payer desk) and `templates/payee/` (payee page).
+- `templates/desk/` (the buyer's desk) and `templates/payee/` (the supplier's page).
 - Offline tests in `tests/web/payees.test.ts`, `tests/web/verify.test.ts` and `tests/kit/inspect-return.test.ts`.
 
 **Reused:** the [Alfrd Solana Kit](https://github.com/trilltino/alfrd-solana-kit) (MIT, commit `3521e9d`). It provides the Solana Developer Platform (SDP) client, transfer and batch payout calls, the preview-and-approve flow, the intent store with idempotent references, and the transaction inspector. Its guide is in [KIT.md](KIT.md).
 
 **Mocked**
 
-- The demo payees' wallets are sandbox wallets in our own SDP project, so the "send it back" button returns the payment through SDP on their behalf. A real payee would send it from their own wallet and paste the transaction signature; the page supports this, but we have not run it on devnet.
-- Payee names and emails are made up. No email is sent; the payer copies the payee's link.
+- The demo suppliers' wallets are sandbox wallets in our own SDP project, so the "send it back" button returns the payment through SDP on their behalf. A real supplier would send it from their own wallet and paste the transaction signature; the page supports this, but we have not run it on devnet.
+- The suppliers, their emails and the invoice numbers are invented. No email is sent; the buyer copies the supplier's link.
 - Everything runs on devnet with test USDC. Payee records are a local JSON file.
 
 **Not built:** the n8n workflow. The server can post each verdict to a webhook (`N8N_WEBHOOK_URL`), but no workflow is connected.
+
+## Next step after the hackathon
+
+Locking funds and releasing them on delivery is the real analogue of a letter of credit. The kit has no escrow, so that is the next step, not part of today's build.
 
 ## Run it
 
@@ -74,15 +89,15 @@ Node 22.18 or newer, and a Sandbox API key from `platform-devnet.solana.com` wit
 ```sh
 npm ci
 cp .env.example .env                                   # then paste your key as SDP_API_KEY
-npm run setup -- wallet privy payer --execute          # the paying wallet
-npm run setup -- wallet privy payee-1 --execute        # a sandbox payee wallet for the demo
+npm run setup -- wallet privy payer --execute          # the buyer's wallet
+npm run setup -- wallet privy payee-1 --execute        # a sandbox supplier wallet for the demo
 npm run setup -- check                                 # shows each wallet's custody ID and address
 ```
 
-Fund the payer wallet's address with test USDC from `faucet.circle.com` (Solana Devnet). SDP covers transaction fees, so no SOL is needed. Put the payer's custody ID (it starts `cwlt_`) into `.env` as `SDP_WALLET_ID`, then:
+Fund the buyer wallet's address with test USDC from `faucet.circle.com` (Solana Devnet). SDP covers transaction fees, so no SOL is needed. Put the buyer wallet's custody ID (it starts `cwlt_`) into `.env` as `SDP_WALLET_ID`, then:
 
 ```sh
-npm run desk          # opens the payer desk at http://localhost:8787/template/desk/
+npm run desk          # opens the buyer's desk at http://localhost:8787/template/desk/
 ```
 
 Set `WEB_PORT` in `.env` if port 8787 is taken.
@@ -94,7 +109,3 @@ npm run format:check
 npm run typecheck
 npm test
 ```
-
-## Team
-
-- _Name: what they did_

@@ -1,6 +1,6 @@
 import { type Client, type Fetch } from '../../src/payments/client.ts';
-import { demoAmount, record, signature, text } from '../../src/payments/values.ts';
-import { wallets, type Wallet } from '../../src/payments/wallets.ts';
+import { demoAmount, record, signature, text, units } from '../../src/payments/values.ts';
+import { balance, wallets, type Wallet } from '../../src/payments/wallets.ts';
 import { explorer, inspectReturn, inspectTransaction } from '../../src/solana/transactions.ts';
 import { type createOperations, OperationError } from './operations.ts';
 import {
@@ -40,6 +40,7 @@ const failureCode = (code: string): FailureCode =>
 export function createVerification(deps: VerifyDeps) {
   const { payees, operations } = deps;
   const probeApprovals = new Map<string, string>();
+  const fundChecks = new Map<string, number[]>();
   const stamp = () => new Date(deps.now()).toISOString();
   const field = <T>(work: () => T): T => {
     try {
@@ -165,7 +166,7 @@ export function createVerification(deps: VerifyDeps) {
       const found = await byToken(body.token);
       if (found.status === 'verified') return { state: found.status, payee: payeeView(found) };
       if (found.status !== 'probe_sent' || !found.probe || !found.address)
-        throw new OperationError(409, 'No test payment is waiting. Ask the payer to send one.');
+        throw new OperationError(409, 'No test payment is waiting. Ask the buyer to send one.');
       const payee = await withProbeSignature(found);
       const address = found.address;
       const { client, wallet } = deps.sdp();
@@ -236,55 +237,95 @@ export function createVerification(deps: VerifyDeps) {
       return conclude(payee, { ok: true, returnSignature: returned });
     },
 
-    // The desk pays by name. Addresses come from the payee records, never from the form.
+    // The desk pays invoices. Each row names a supplier and an invoice number; the address
+    // always comes from the supplier's record, never from the form.
     async payoutPreview(body: Record<string, unknown>) {
       const rows = Array.isArray(body.recipients) ? body.recipients : [];
-      if (rows.length < 1) throw new OperationError(400, 'Choose at least one payee');
-      const chosen = [];
+      if (rows.length < 1) throw new OperationError(400, 'Choose at least one invoice to pay');
+      const chosen: { payee: Payee; invoice: string; amount: string }[] = [];
+      const invoices = new Set<string>();
       for (const row of rows) {
         const r = record(row);
-        chosen.push({ payee: await byId(r.id), amount: field(() => demoAmount(r.amount)) });
+        const payee = await byId(r.id);
+        const invoice = field(() => invoiceNumber(r.invoice, payee.id));
+        if (invoices.has(invoice.toLowerCase()))
+          throw new OperationError(400, `Invoice ${invoice} appears twice in this run`);
+        invoices.add(invoice.toLowerCase());
+        chosen.push({ payee, invoice, amount: field(() => demoAmount(r.amount)) });
       }
-      const reasons = chosen.flatMap(({ payee }) => {
-        const verdict = payable(payee, deps.now());
-        return verdict.ok ? [] : [verdict.reason ?? `${payee.name} is not verified.`];
+      const reasons = chosen.flatMap(({ payee, invoice }) => {
+        const why = blocked(payee, deps.now());
+        return why ? [`Invoice ${invoice} to ${payee.name} is blocked: ${why}`] : [];
       });
       const reference = field(() => text(body.reference));
-      if (reasons.length) {
-        deps.notify?.({ event: 'batch.previewed', reference, refused: reasons, at: stamp() });
+      const recipients = chosen.map(({ payee, invoice, amount }) => ({
+        reference: invoice,
+        destination: payee.address,
+        amount,
+      }));
+      const suppliers = (list: { reference: string }[]) =>
+        list.map((r, i) => ({ ...r, supplier: chosen[i]?.payee.name ?? null }));
+      deps.notify?.({
+        event: 'batch.previewed',
+        reference,
+        invoices: chosen.map(({ payee, invoice }) => ({ invoice, supplier: payee.id })),
+        refused: reasons,
+        at: stamp(),
+      });
+      if (reasons.length)
         return {
           preview: {
             kind: 'payout' as const,
             reference,
-            recipients: chosen.map(({ payee, amount }) => ({
-              reference: payee.id,
-              destination: payee.address,
-              amount,
-            })),
+            recipients: suppliers(recipients),
             repeat: null,
             notes: reasons,
             ok: false,
           },
         };
-      }
-      const out = await operations.preview('payout', {
-        reference,
-        recipients: chosen.map(({ payee, amount }) => ({
-          reference: payee.id,
-          destination: payee.address,
-          amount,
-        })),
-      });
-      deps.notify?.({
-        event: 'batch.previewed',
-        reference,
-        payees: chosen.map(({ payee }) => payee.id),
-        refused: [],
-        at: stamp(),
-      });
-      return out;
+      const out = await operations.preview('payout', { reference, recipients });
+      return {
+        ...out,
+        preview: {
+          ...out.preview,
+          recipients: suppliers(
+            (out.preview as { recipients: { reference: string }[] }).recipients,
+          ),
+        },
+      };
+    },
+
+    // Lets a supplier see whether the buyer's wallet covers what they are owed. A wallet's
+    // balance is public on-chain anyway; this answers yes or no and states the moment, because
+    // the buyer can move the money a second later.
+    async funds(token: unknown, amount: unknown) {
+      const payee = await byToken(token);
+      const recent = (fundChecks.get(payee.id) ?? []).filter((t) => deps.now() - t < 600_000);
+      if (recent.length >= 10)
+        throw new OperationError(429, 'Too many checks. Try again in a few minutes.');
+      fundChecks.set(payee.id, [...recent, deps.now()]);
+      const wanted = units(field(() => demoAmount(amount)));
+      const { client, wallet } = deps.sdp();
+      const held = await balance(client, wallet);
+      return { covers: held >= wanted, asOf: stamp(), buyer: wallet.address };
     },
   };
+}
+
+const INVOICE = /^[A-Za-z0-9_-]{1,100}$/;
+function invoiceNumber(value: unknown, fallback: string): string {
+  const s = typeof value === 'string' ? value.trim() : '';
+  if (s === '') return fallback;
+  if (!INVOICE.test(s)) throw new Error('Invoice number: use letters, numbers, - or _');
+  return s;
+}
+function blocked(payee: Payee, nowMs: number): string | null {
+  if (payable(payee, nowMs).ok) return null;
+  if (!payee.address) return 'the supplier has not set a wallet address.';
+  if (payee.status === 'failed')
+    return `the supplier's wallet failed the test (${payee.failure?.reason ?? 'unknown reason'})`;
+  if (payee.status === 'verified') return "the supplier's wallet test has expired.";
+  return "the supplier's wallet has not passed the test.";
 }
 
 // Posts each event to an n8n webhook. A slow or failing webhook is logged and dropped.

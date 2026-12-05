@@ -52,7 +52,7 @@ async function sendProbe(payee) {
     showSlip(slip, {
       title: token ? 'Test payment for ' + payee.name : 'Not sent',
       rows: [
-        ['Payee', payee.name],
+        ['Supplier', payee.name],
         ['To', p.destination],
         ['Amount', money(p.amount) + ' USDC'],
         ['Wallet holds', money(p.available) + ' USDC'],
@@ -65,7 +65,7 @@ async function sendProbe(payee) {
         try {
           await api('/api/payees/probe/execute', { id: payee.id, token: approved });
           hideSlip(slip);
-          say('ok', 'Test payment sent to ' + payee.name + '. They now send it back.');
+          say('ok', 'Test payment sent to ' + payee.name + '. The supplier now sends it back.');
         } catch (error) {
           hideSlip(slip);
           say('error', error.message, error);
@@ -81,6 +81,12 @@ async function sendProbe(payee) {
 function paint(payee) {
   let row = known.get(payee.id);
   if (!row) {
+    const invoice = el('input', {
+      class: 'invoice',
+      'aria-label': 'Invoice number for ' + payee.name,
+      placeholder: 'INV-0000',
+      autocomplete: 'off',
+    });
     const amount = el('input', {
       class: 'amount',
       'aria-label': 'Amount for ' + payee.name,
@@ -88,13 +94,14 @@ function paint(payee) {
       placeholder: '0.00',
       autocomplete: 'off',
     });
-    row = { amount, wallet: el('td'), state: el('td'), actions: el('td') };
+    row = { invoice, amount, wallet: el('td'), state: el('td'), actions: el('td') };
     row.tr = el(
       'tr',
       {},
       el('td', {}, el('strong', {}, payee.name), el('small', { class: 'reason' }, payee.contact)),
       row.wallet,
       row.state,
+      el('td', {}, invoice),
       el('td', {}, amount),
       row.actions,
     );
@@ -105,7 +112,7 @@ function paint(payee) {
   row.wallet.replaceChildren(
     payee.address
       ? el('span', { class: 'mono', title: payee.address }, short(payee.address))
-      : el('span', { class: 'aside' }, 'Set by the payee'),
+      : el('span', { class: 'aside' }, 'Set by the supplier'),
   );
   row.state.replaceChildren(
     badge(payee),
@@ -130,7 +137,7 @@ function paint(payee) {
     );
   } else {
     actions.append(
-      copyButton(() => location.origin + payee.link, 'Copy payee link'),
+      copyButton(() => location.origin + payee.link, 'Copy supplier link'),
       el('a', { href: payee.link, target: '_blank', rel: 'noreferrer' }, 'Open'),
     );
     if (payee.address && payee.status !== 'failed') {
@@ -149,7 +156,11 @@ function paint(payee) {
 function chosen() {
   return [...known.entries()]
     .filter(([, row]) => row.amount.value.trim() !== '')
-    .map(([id, row]) => ({ id, amount: row.amount.value.trim() }));
+    .map(([id, row]) => ({
+      id,
+      invoice: row.invoice.value.trim(),
+      amount: row.amount.value.trim(),
+    }));
 }
 function update() {
   const picked = chosen();
@@ -167,6 +178,9 @@ async function refresh() {
     if (ready) say('error', error.message, error);
   }
 }
+
+const supplierAt = (address) =>
+  [...known.values()].find((row) => row.payee.address === address)?.payee.name ?? null;
 
 function render(view) {
   trackRef.value = view.reference;
@@ -188,7 +202,17 @@ function render(view) {
         el(
           'li',
           {},
-          el('span', {}, r.reference + ' · ' + money(r.amount) + ' USDC'),
+          el(
+            'span',
+            {},
+            'Invoice ' +
+              r.reference +
+              ' · ' +
+              (supplierAt(r.destination) ?? 'Unknown supplier') +
+              ' · ' +
+              money(r.amount) +
+              ' USDC',
+          ),
           statusBadge('payout', r.status),
           el('small', { class: 'mono' }, r.destination + (r.error ? ' · ' + r.error : '')),
         ),
@@ -200,16 +224,16 @@ function render(view) {
   if (view.failure) result.append(el('p', { class: 'build-note' }, view.failure));
 }
 
-const addId = el('input', { placeholder: 'maria', autocomplete: 'off' });
-const addName = el('input', { placeholder: 'Maria Silva', autocomplete: 'off' });
-const addContact = el('input', { placeholder: 'maria@example.com', autocomplete: 'off' });
+const addId = el('input', { placeholder: 'porto-textiles', autocomplete: 'off' });
+const addName = el('input', { placeholder: 'Porto Textiles Lda', autocomplete: 'off' });
+const addContact = el('input', { placeholder: 'accounts@porto.example', autocomplete: 'off' });
 const addForm = el(
   'form',
   { class: 'add-payee', novalidate: '' },
   el('label', {}, 'Short ID', addId),
   el('label', {}, 'Name', addName),
-  el('label', {}, 'Email', addContact),
-  el('button', { type: 'submit' }, 'Add payee'),
+  el('label', {}, 'Accounts email', addContact),
+  el('button', { type: 'submit' }, 'Add supplier'),
 );
 addForm.addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -220,7 +244,7 @@ addForm.addEventListener('submit', async (event) => {
       contact: addContact.value.trim(),
     });
     for (const input of [addId, addName, addContact]) input.value = '';
-    say('ok', 'Payee added. Send them their link so they can set their own address.');
+    say('ok', 'Supplier added. Send them their link so they can set their own wallet address.');
     await refresh();
   } catch (error) {
     say('error', error.message, error);
@@ -230,11 +254,11 @@ addForm.addEventListener('submit', async (event) => {
 const form = el(
   'form',
   { class: 'ledger', novalidate: '' },
-  el('div', { class: 'ledger-head' }, el('h2', {}, 'Payees')),
+  el('div', { class: 'ledger-head' }, el('h2', {}, 'Suppliers and invoices')),
   el('label', { class: 'run-reference' }, 'Run reference', reference),
   el(
     'div',
-    { class: 'table-wrap', tabindex: '0', 'aria-label': 'Payee table' },
+    { class: 'table-wrap', tabindex: '0', 'aria-label': 'Supplier table' },
     el(
       'table',
       {},
@@ -244,7 +268,7 @@ const form = el(
         el(
           'tr',
           {},
-          ...['Payee', 'Wallet', 'Wallet test', 'Amount (USDC)', ''].map((v) =>
+          ...['Supplier', 'Wallet', 'Wallet test', 'Invoice', 'Amount (USDC)', ''].map((v) =>
             el('th', { scope: 'col' }, v),
           ),
         ),
@@ -252,7 +276,11 @@ const form = el(
       rows,
     ),
   ),
-  el('p', { class: 'aside' }, 'Leave the amount empty to keep someone out of this run.'),
+  el(
+    'p',
+    { class: 'aside' },
+    'Leave the amount empty to keep a supplier out of this run. A blank invoice number uses the supplier ID.',
+  ),
   el('div', { class: 'actions' }, review),
 );
 
@@ -273,15 +301,19 @@ form.addEventListener('input', () => {
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
   if (!ready) return;
-  const names = new Map([...known.values()].map((row) => [row.payee.id, row.payee.name]));
   await flow.preview(
     '/api/payees/payout/preview',
     { reference: reference.value.trim(), recipients: chosen() },
     (p) => [
       ['Run', p.reference],
       ...p.recipients.map((r) => [
-        names.get(r.reference) ?? r.reference,
-        (r.destination ? short(r.destination) : 'No address') + ' · ' + money(r.amount) + ' USDC',
+        'Invoice ' + r.reference,
+        (r.supplier ?? 'Unknown supplier') +
+          ' · ' +
+          (r.destination ? short(r.destination) : 'no wallet') +
+          ' · ' +
+          money(r.amount) +
+          ' USDC',
       ]),
       ...(p.total ? [['Total', money(p.total) + ' USDC']] : []),
       ...(p.available ? [['Wallet holds', money(p.available) + ' USDC']] : []),
@@ -298,7 +330,7 @@ $('desk').replaceChildren(
       'div',
       {},
       form,
-      el('section', { class: 'card stack' }, el('h2', {}, 'Add a payee'), addForm),
+      el('section', { class: 'card stack' }, el('h2', {}, 'Add a supplier'), addForm),
       result,
     ),
     el(
@@ -309,8 +341,8 @@ $('desk').replaceChildren(
         { class: 'summary' },
         el('p', { class: 'eyebrow' }, 'Batch total'),
         total,
-        el('p', {}, 'Payees in this run ', count),
-        el('p', { class: 'aside' }, 'Paying wallet'),
+        el('p', {}, 'Invoices in this run ', count),
+        el('p', { class: 'aside' }, 'Buyer wallet'),
         el('p', { class: 'mono' }, readiness?.wallet?.address || 'Not configured'),
         el(
           'p',

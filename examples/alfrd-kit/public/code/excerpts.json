@@ -4,7 +4,7 @@
       "label": "Preview",
       "file": "examples/alfrd-kit/operations.ts",
       "explanation": "Validate the terms and bind one short-lived approval to the exact payment.",
-      "firstLine": 244,
+      "firstLine": 245,
       "code": "if (kind === 'transfer') {\n  const parsed = field(() => parseTransfer(body));\n  const prior = await existing('transfer', parsed.input.reference, parsed.terms);\n  const available = formatUnits(await balance(client, wallet));\n  const verdict = await review({ ...parsed.input, from: wallet.address, available });\n  const refused =\n    options.probe || prior?.status === 'accepted' ? [] : await refusals([parsed.input]);\n  const ok = verdict.ok && refused.length === 0;\n  const summary = {\n    kind,\n    ...parsed.input,\n    from: wallet.address,\n    available,\n    repeat: repeat(prior),\n    notes: [...refused, ...verdict.notes],\n    ok,\n  };\n  return ok\n    ? {\n        preview: summary,\n        token: approve({\n          kind,\n          input: parsed.input,\n          ...(options.probe ? { probe: true } : {}),\n        }),\n      }\n    : { preview: summary };\n}",
       "highlight": [
         5,
@@ -17,7 +17,7 @@
       "label": "Execute",
       "file": "examples/alfrd-kit/operations.ts",
       "explanation": "Save the intent first, then send once with the stable operation reference.",
-      "firstLine": 361,
+      "firstLine": 362,
       "code": "if (approved.kind === 'transfer') {\n  const input = approved.input;\n  return store.exclusive('transfer', input.reference, async () => {\n    const { prior, intent } = await begin('transfer', input.reference, { ...input }, input);\n    if (prior?.status === 'accepted') return view(prior, { repeated: true });\n    if (!approved.probe) {\n      const refused = await refusals([input]);\n      if (refused.length) throw new OperationError(409, refused.join(' '));\n    }\n    const available = formatUnits(await balance(client, wallet));\n    const verdict = await review({ ...input, from: wallet.address, available });\n    if (!verdict.ok) throw new OperationError(409, verdict.notes.join(' '));\n    return view(\n      await settle(intent, async () => {\n        const sent = await sendPayment(client, wallet, input);\n        return { status: 'accepted', providerId: sent.id, result: transferResult(sent) };\n      }),\n    );\n  });\n}",
       "highlight": [
         4,
@@ -70,7 +70,7 @@
       "label": "Preview",
       "file": "examples/alfrd-kit/operations.ts",
       "explanation": "This excerpt is cut from the real kit source.",
-      "firstLine": 244,
+      "firstLine": 245,
       "code": "if (kind === 'transfer') {\n  const parsed = field(() => parseTransfer(body));\n  const prior = await existing('transfer', parsed.input.reference, parsed.terms);\n  const available = formatUnits(await balance(client, wallet));\n  const verdict = await review({ ...parsed.input, from: wallet.address, available });\n  const refused =\n    options.probe || prior?.status === 'accepted' ? [] : await refusals([parsed.input]);\n  const ok = verdict.ok && refused.length === 0;\n  const summary = {\n    kind,\n    ...parsed.input,\n    from: wallet.address,\n    available,\n    repeat: repeat(prior),\n    notes: [...refused, ...verdict.notes],\n    ok,\n  };\n  return ok\n    ? {\n        preview: summary,\n        token: approve({\n          kind,\n          input: parsed.input,\n          ...(options.probe ? { probe: true } : {}),\n        }),\n      }\n    : { preview: summary };\n}",
       "highlight": [
         5,
@@ -83,7 +83,7 @@
       "label": "Execute",
       "file": "examples/alfrd-kit/operations.ts",
       "explanation": "This excerpt is cut from the real kit source.",
-      "firstLine": 361,
+      "firstLine": 362,
       "code": "if (approved.kind === 'transfer') {\n  const input = approved.input;\n  return store.exclusive('transfer', input.reference, async () => {\n    const { prior, intent } = await begin('transfer', input.reference, { ...input }, input);\n    if (prior?.status === 'accepted') return view(prior, { repeated: true });\n    if (!approved.probe) {\n      const refused = await refusals([input]);\n      if (refused.length) throw new OperationError(409, refused.join(' '));\n    }\n    const available = formatUnits(await balance(client, wallet));\n    const verdict = await review({ ...input, from: wallet.address, available });\n    if (!verdict.ok) throw new OperationError(409, verdict.notes.join(' '));\n    return view(\n      await settle(intent, async () => {\n        const sent = await sendPayment(client, wallet, input);\n        return { status: 'accepted', providerId: sent.id, result: transferResult(sent) };\n      }),\n    );\n  });\n}",
       "highlight": [
         4,
@@ -121,7 +121,7 @@
       "label": "Run a payout",
       "file": "examples/alfrd-kit/operations.ts",
       "explanation": "This excerpt is cut from the real kit source.",
-      "firstLine": 381,
+      "firstLine": 382,
       "code": "if (approved.kind === 'payout') {\n  const input = approved.input;\n  return store.exclusive('payout', input.reference, async () => {\n    const before = await existing('payout', input.reference, input);\n    if (before?.status === 'accepted') return view(before, { repeated: true });\n    const refused = await refusals(\n      (before?.input as unknown as Payout | undefined)?.recipients ?? input.recipients,\n    );\n    if (refused.length) throw new OperationError(409, refused.join(' '));\n    const { prior, intent } = await begin('payout', input.reference, { ...input }, input);\n    const rows =\n      (prior?.input as unknown as Payout | undefined)?.recipients ?? input.recipients;\n    return view(\n      await settle(intent, async () => {\n        const registered = [];\n        for (const [i, row] of rows.entries())\n          registered.push({\n            ...(await registerRecipient(\n              client,\n              project(),\n              `${input.reference}-r${i + 1}`,\n              row.destination,\n            )),\n            reference: row.reference,\n            amount: row.amount,\n          });\n        const plan = preparePayout(wallet, {\n          reference: input.reference,\n          recipients: registered,\n        });\n        const batch = await executePayout(client, plan);\n        return {\n          status: 'accepted',\n          providerId: batch.id,\n          result: {\n            batchId: batch.id,\n            batchStatus: batch.status,\n            recipients: batch.recipients,\n          },\n        };\n      }),\n    );\n  });\n}",
       "highlight": [
         18,
@@ -174,7 +174,7 @@
       "label": "Keep the link private",
       "file": "examples/alfrd-kit/operations.ts",
       "explanation": "This excerpt is cut from the real kit source.",
-      "firstLine": 425,
+      "firstLine": 426,
       "code": "if (approved.kind === 'invoice') {\n  const input = approved.input;\n  return store.exclusive('invoice', input.reference, async () => {\n    const { prior, intent } = await begin(\n      'invoice',\n      input.reference,\n      { ...input },\n      { reference: input.reference, amount: input.amount },\n    );\n    if (prior?.status === 'accepted') return view(prior, { repeated: true });\n    const stored = intent.input as typeof input;\n    let paymentUrl: string | null = null;\n    const done = await settle(intent, async () => {\n      const invoice = await createInvoice(client, wallet, stored);\n      // The hosted link lets anyone pay this invoice, so it is shown once and never stored.\n      paymentUrl = invoice.paymentUrl;\n      return {\n        status: 'accepted',\n        providerId: invoice.id,\n        result: {\n          invoiceStatus: invoice.status,\n          amount: invoice.amount,\n          expiresAt: invoice.expiresAt,\n        },\n      };\n    });\n    return view(done, { paymentUrl });\n  });\n}",
       "highlight": [
         12,
@@ -236,7 +236,7 @@
       "label": "Save first",
       "file": "examples/alfrd-kit/operations.ts",
       "explanation": "Create or resume the durable intent before making any external payment call.",
-      "firstLine": 197,
+      "firstLine": 198,
       "code": "async function begin(kind: Kind, ref: string, input: Record<string, unknown>, terms: unknown) {\n  const prior = await existing(kind, ref, terms);\n  const now = stamp();\n  const stored = prior?.input ?? input;\n  const intent: Intent = {\n    schema: 1,\n    kind,\n    reference: ref,\n    inputHash: hashInput(terms),\n    input: stored,\n    status: 'submitted',\n    providerId: prior?.providerId ?? null,\n    result: prior?.result ?? null,\n    failure: null,\n    createdAt: prior?.createdAt ?? now,\n    updatedAt: now,\n  };\n  return { prior, intent: await store.write(intent) };\n}",
       "highlight": [
         2

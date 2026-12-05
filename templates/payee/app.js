@@ -40,7 +40,7 @@ function addressForm(label) {
     try {
       const out = await api('/api/payee/address', { token, address: input.value.trim() });
       returning = null;
-      say('ok', 'Address saved. The payer will now send a test payment.');
+      say('ok', 'Address saved. Your customer will now send a test payment.');
       show(out.payee);
     } catch (error) {
       say('error', error.message, error);
@@ -182,7 +182,7 @@ function show(payee) {
     panel.append(
       el('h2', {}, 'Waiting for the test payment'),
       el('p', { class: 'mono' }, payee.address),
-      el('p', {}, 'The payer approves a ' + money(probeAmount) + ' USDC test payment next.'),
+      el('p', {}, 'Your customer approves a ' + money(probeAmount) + ' USDC test payment next.'),
       el('p', { class: 'aside' }, 'This page updates by itself.'),
     );
   } else {
@@ -205,7 +205,75 @@ function show(payee) {
           addressForm('Save new address'),
         )
       : '';
-  page.replaceChildren(steps, panel, change || '');
+  page.replaceChildren(steps, panel, change || '', fundsBox());
+}
+
+// The buyer's balance is public on-chain; this is a convenience, not a guarantee.
+function fundsBox() {
+  const amount = el('input', {
+    inputmode: 'decimal',
+    placeholder: '0.00',
+    autocomplete: 'off',
+    'aria-label': 'Amount you are owed',
+  });
+  const answer = el('div', { 'aria-live': 'polite' });
+  const form = el(
+    'form',
+    { class: 'stack', novalidate: '' },
+    el('label', {}, 'Amount you are owed (USDC)', amount),
+    el('div', { class: 'actions' }, el('button', { type: 'submit' }, 'Check')),
+  );
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    try {
+      const out = await api(
+        '/api/payee/funds?t=' +
+          encodeURIComponent(token) +
+          '&amount=' +
+          encodeURIComponent(amount.value.trim()),
+      );
+      answer.replaceChildren(
+        el(
+          'p',
+          {},
+          el(
+            'span',
+            { class: 'status', 'data-progress': out.covers ? 'done' : 'failed' },
+            out.covers ? 'Covers this payment: yes' : 'Covers this payment: no',
+          ),
+          ' as of ' + new Date(out.asOf).toLocaleTimeString(),
+        ),
+        el(
+          'p',
+          {},
+          el(
+            'a',
+            {
+              href: 'https://explorer.solana.com/address/' + out.buyer + '?cluster=devnet',
+              target: '_blank',
+              rel: 'noreferrer',
+            },
+            'Check the buyer’s wallet yourself',
+          ),
+        ),
+      );
+    } catch (error) {
+      answer.replaceChildren(el('p', { class: 'build-note' }, error.message));
+    }
+  });
+  return el(
+    'section',
+    { class: 'panel' },
+    el('h2', {}, 'Can your customer pay?'),
+    el('p', {}, 'Check whether the buyer’s wallet holds enough test USDC for your invoice.'),
+    form,
+    answer,
+    el(
+      'p',
+      { class: 'aside' },
+      'This is the balance at one moment, not a guarantee: the buyer can still move the money.',
+    ),
+  );
 }
 
 async function load() {

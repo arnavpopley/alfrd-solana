@@ -161,7 +161,7 @@ export function withAddress(
   nowMs: number,
 ): Payee {
   const next = address(value);
-  if (others.includes(next)) throw new Error('That address already belongs to another payee');
+  if (others.includes(next)) throw new Error('That address already belongs to another supplier');
   const base = {
     ...payee,
     address: next,
@@ -178,7 +178,7 @@ export function withAddress(
       failure: {
         code: 'lookalike',
         reason:
-          'This address starts and ends like another payee’s address. A person must review it.',
+          'This address starts and ends like another supplier’s address. A person must review it.',
       },
     };
   return { ...base, status: 'unverified', failure: null };

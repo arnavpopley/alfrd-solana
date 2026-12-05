@@ -111,6 +111,12 @@ td input:hover {
 td input:focus {
   background: var(--surface);
 }
+.invoice {
+  width: 7.5rem;
+  min-width: 7.5rem;
+  font-family: var(--mono);
+  font-size: 0.82rem;
+}
 .amount {
   max-width: 7rem;
   font-weight: 600;

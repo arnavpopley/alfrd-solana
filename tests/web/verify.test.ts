@@ -86,13 +86,16 @@ test('a payee is paid only after the probe is returned from their own address', 
 
     const early = await web.post('/api/payees/payout/preview', batch);
     assert.equal(early.json().token, undefined);
-    assert.match(early.json().preview.notes[0], /Maria Silva has not set a wallet address/);
+    assert.match(
+      early.json().preview.notes[0],
+      /Invoice maria to Maria Silva is blocked: the supplier has not set a wallet address/,
+    );
 
     await toProbeSent(web, token);
     assert.equal(web.sdp.sends().length, 1);
     assert.equal(web.sdp.sends()[0]?.body.destination, a);
     const waitingBatch = await web.post('/api/payees/payout/preview', batch);
-    assert.match(waitingBatch.json().preview.notes[0], /has not proved control/);
+    assert.match(waitingBatch.json().preview.notes[0], /wallet has not passed the test/);
 
     const back = await web.post('/api/payee/return', { token, signature: returnSig });
     assert.equal(back.json().state, 'verified');
@@ -117,7 +120,7 @@ test('a return from another wallet fails the test and names the reason', async (
     assert.equal(back.json().payee.failure.code, 'wrong_sender');
     const refused = await web.post('/api/payees/payout/preview', batch);
     assert.equal(refused.json().token, undefined);
-    assert.match(refused.json().preview.notes[0], /failed the wallet test/);
+    assert.match(refused.json().preview.notes[0], /wallet failed the test/);
   } finally {
     await web.close();
   }
@@ -195,13 +198,82 @@ test('the kit payout route refuses an address that is not a verified payee', asy
       amount: '0.10',
     });
     assert.equal(single.json().token, undefined);
-    assert.match(single.json().preview.notes[0], /does not belong to a registered payee/);
+    assert.match(single.json().preview.notes[0], /does not belong to a registered supplier/);
     const probeDodge = await web.post('/api/transfers/preview', {
       reference: 'probe-ana-1',
       destination: a,
       amount: '0.01',
     });
     assert.equal(probeDodge.json().token, undefined, 'a probe reference alone opens nothing');
+  } finally {
+    await web.close();
+  }
+});
+
+test('invoice numbers become row references and a blocked invoice names the supplier', async () => {
+  const web = await startApp({ now: () => NOW }, undefined, [verifiedPayee('ana', a)]);
+  try {
+    await web.post('/api/payees', {
+      id: 'porto',
+      name: 'Porto Textiles',
+      contact: 'ap@porto.example',
+    });
+    const mixed = await web.post('/api/payees/payout/preview', {
+      reference: 'run-9',
+      recipients: [
+        { id: 'ana', invoice: 'INV-1041', amount: '0.20' },
+        { id: 'porto', invoice: 'INV-1042', amount: '0.30' },
+      ],
+    });
+    assert.equal(mixed.json().token, undefined);
+    assert.deepEqual(mixed.json().preview.notes, [
+      'Invoice INV-1042 to Porto Textiles is blocked: the supplier has not set a wallet address.',
+    ]);
+    const ok = await web.post('/api/payees/payout/preview', {
+      reference: 'run-9',
+      recipients: [{ id: 'ana', invoice: 'INV-1041', amount: '0.20' }],
+    });
+    assert.equal(ok.json().preview.recipients[0].reference, 'INV-1041');
+    assert.equal(ok.json().preview.recipients[0].supplier, 'ana');
+    const blank = await web.post('/api/payees/payout/preview', {
+      reference: 'run-10',
+      recipients: [{ id: 'ana', invoice: '  ', amount: '0.20' }],
+    });
+    assert.equal(blank.json().preview.recipients[0].reference, 'ana');
+    const twice = await web.post('/api/payees/payout/preview', {
+      reference: 'run-11',
+      recipients: [
+        { id: 'ana', invoice: 'INV-1', amount: '0.20' },
+        { id: 'porto', invoice: 'inv-1', amount: '0.20' },
+      ],
+    });
+    assert.equal(twice.status, 400);
+    const bad = await web.post('/api/payees/payout/preview', {
+      reference: 'run-12',
+      recipients: [{ id: 'ana', invoice: 'INV 1/2', amount: '0.20' }],
+    });
+    assert.equal(bad.status, 400);
+  } finally {
+    await web.close();
+  }
+});
+
+test('a supplier sees whether the buyer covers an amount, never the balance', async () => {
+  const web = await startApp({ now: () => NOW }, undefined, [verifiedPayee('ana', a)]);
+  try {
+    const yes = await web.call('GET', '/api/payee/funds?t=link-ana&amount=4.50');
+    assert.deepEqual(Object.keys(yes.json()).sort(), ['asOf', 'buyer', 'covers']);
+    assert.equal(yes.json().covers, true);
+    assert.equal(yes.json().buyer, owner);
+    assert.ok(!yes.text.includes('5.000000'));
+    assert.equal(
+      (await web.call('GET', '/api/payee/funds?t=link-ana&amount=6')).json().covers,
+      false,
+    );
+    assert.equal((await web.call('GET', '/api/payee/funds?t=nope&amount=1')).status, 404);
+    assert.equal((await web.call('GET', '/api/payee/funds?t=link-ana&amount=1.5e2')).status, 400);
+    for (let i = 0; i < 8; i++) await web.call('GET', '/api/payee/funds?t=link-ana&amount=1');
+    assert.equal((await web.call('GET', '/api/payee/funds?t=link-ana&amount=1')).status, 429);
   } finally {
     await web.close();
   }

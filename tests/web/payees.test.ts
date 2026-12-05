@@ -116,7 +116,7 @@ test('an address that looks like another payee’s is refused for review', () =>
 });
 
 test('an address already used by another payee is rejected', () => {
-  assert.throws(() => withAddress(fresh(), a, [a], T0), /another payee/);
+  assert.throws(() => withAddress(fresh(), a, [a], T0), /another supplier/);
 });
 
 test('the payee page never sees the contact or the private link', () => {

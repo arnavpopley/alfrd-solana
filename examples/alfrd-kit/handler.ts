@@ -249,6 +249,10 @@ export function createHandler(deps: WebDeps) {
         200,
         await verification.view(new URL(req.url ?? '/', 'http://localhost').searchParams.get('t')),
       );
+    if (req.method === 'GET' && path === '/api/payee/funds') {
+      const query = new URL(req.url ?? '/', 'http://localhost').searchParams;
+      return json(res, 200, await verification.funds(query.get('t'), query.get('amount')));
+    }
     if (req.method === 'POST') {
       const action = {
         '/api/payees': verification.create,

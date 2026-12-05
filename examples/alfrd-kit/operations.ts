@@ -173,7 +173,8 @@ export function createOperations(deps: OperationDeps) {
     const all = await deps.payees.list();
     return rows.flatMap((row) => {
       const payee = all.find((p) => p.address === row.destination);
-      if (!payee) return [`${row.reference}: this address does not belong to a registered payee.`];
+      if (!payee)
+        return [`${row.reference}: this address does not belong to a registered supplier.`];
       const verdict = payable(payee, deps.now());
       return verdict.ok ? [] : [verdict.reason ?? `${payee.name} is not verified.`];
     });
