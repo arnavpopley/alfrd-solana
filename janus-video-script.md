@@ -1,53 +1,21 @@
 # Janus: two-minute video script
 
-> **Demo handoff for Arnav:** The walkthrough section (0:25–1:30) is for Arnav to prepare, validate and deliver. The walkthrough wording and screen directions below are a suggested guide for him to adapt to the actual demo. The opening and closing are Erasmus’s latest edited script.
+About 215 spoken words. Narrate it yourselves; AI narration is not allowed. Use run reference `run-001` and pause the recorder during waits. The opening hook and closing line are Erasmus's.
 
-**Opening · 0:00–0:25**
+On-screen caption throughout: "Test USDC. Team-controlled sandbox wallets."
 
-“The invoice looks real. The supplier is real. **But whose wallet are you really paying?**
+| Time      | Do                                                                                                                                   | Say                                                                                                                                                                                                                                                                                                |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0:00–0:20 | Show the desk.                                                                                                                       | "The invoice looks real. The supplier is real. But whose wallet are you really paying? The FBI recorded 2.77 billion dollars of business email compromise losses in 2024. Janus takes an existing technique, the Satoshi test, and makes it an automatic gate in front of every supplier payment." |
+| 0:20–0:35 | Enter `INV-1041` / `0.25` for Porto Textiles and `INV-1042` / `0.40` for Monterrey Fittings. Click **Review payout**.                | "A fraudster emails new payment details. That message alone can't authorise a wallet. Monterrey hasn't proved its wallet, so its invoice is blocked."                                                                                                                                              |
+| 0:35–1:00 | **Open** Monterrey, paste the address, **Save address**. Then **Send test payment**, **Approve test payment**, and **Send it back**. | "The supplier registers its own wallet through a private link sent to a contact already on file. We send one cent of test USDC on Solana, and they send it back."                                                                                                                                  |
+| 1:00–1:15 | Monterrey shows **Verified**. Click **Test returned** to open the explorer.                                                          | "Janus reads the finalised Solana transaction and checks the signer, token, amount, and timing. On Solana a test payment settles in seconds for a fraction of a cent, so every supplier can take one."                                                                                             |
+| 1:15–1:30 | Switch to the n8n Executions tab and open the latest run.                                                                            | "Every check fires an n8n workflow that logs the result and alerts the approver. n8n never moves money. A person approves every payment in the desk."                                                                                                                                              |
+| 1:30–1:48 | **Review payout**, **Approve batch**, **Check status**, then **Review payout** again.                                                | "Now the invoices go through, and I approve the batch. Run it again, and nothing is paid twice."                                                                                                                                                                                                   |
+| 1:48–2:00 | Show the README.                                                                                                                     | "Built today on the Alfrd Solana Kit, with test USDC and sandbox wallets. Our first customers are businesses paying suppliers in stablecoins. Trust is blind. Use Janus."                                                                                                                          |
 
-In 2024, the FBI recorded **$2.77 billion in reported business email compromise losses**.
+Monterrey's sandbox wallet address: `7DJsuj61nds9KcZ2ojGtktD5hd7C7AKKAom92L1Nep5c`
 
-Our innovation, **Janus**, helps buyers combat invoice-redirection risk by turning an existing technique, the Satoshi test, into an **automated verification gate for supplier payments**. Every supplier issuing a new payment method must pass before their invoices can be paid.”
+If a batch says "could not be checked on-chain", the public devnet connection did not answer. Click **Review payout** again.
 
-**Walkthrough · 0:25–1:30**
-
-*[Show blocked invoice]*
-
-“A fraudster emails new payment details. With Janus, that message alone cannot authorise the wallet. An unverified supplier’s invoice stays blocked.”
-
-*[Open supplier page]*
-
-“The buyer shares a private invitation through a supplier contact already on file, rather than a contact supplied in the suspicious email.
-
-That contact registers the wallet, receives 0.01 test USDC and returns it.”
-
-*[Show verification result]*
-
-“Janus automatically checks the return’s signer, token, amount and timing against the finalised Solana transaction. The buyer gets checkable evidence of wallet control, without manually inspecting the transaction.”
-
-*[Approve invoice and open explorer]*
-
-“Verification unlocks invoice payment. We review and approve it, then check the recipient and amount here on Solana Explorer.
-
-**Solana moves the funds and supplies the verification evidence.** Low transaction costs make small test payments practical.”
-
-*[Demonstrate duplicate rejection]*
-
-“Pay the invoice again: blocked. Change the supplier’s wallet: verification resets.”
-
-*On-screen: “Test USDC. Team-controlled sandbox wallets.”*
-
-**Closing · 1:30–2:00**
-
-“Janus makes verification of new payment methods **automatic and mandatory **across all supplier invoice payments, without additional administrative and manual latency.
-
-It is plug-and-play, conveniently integrated into existing payment workflows.
-
-Our first target customers are **business buyers paying in stablecoins**, particularly procurement and teams at wholesalers.
-
-Moving on, we’ll pilot external-wallet onboarding and test a subscription integrated into buyers’ invoice workflows.
-
-**Trust is blind. Use Janus.**”
-
-*Statistic footnote: FBI, 2024 IC3 Annual Report, p. 10. Covers business email compromise broadly, not specifically stablecoin losses.*
+_Statistic: FBI, 2024 IC3 Annual Report. It covers business email compromise broadly, not stablecoin losses specifically._
