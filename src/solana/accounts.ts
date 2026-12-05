@@ -33,7 +33,7 @@ export async function walletRisks(owner: string, fetcher: Fetch = fetch): Promis
       risks.push({
         code: 'delegated',
         account,
-        reason: `Another address (${info.delegate}) is approved to move USDC out of this wallet. Revoke that approval, then set the address again.`,
+        reason: `Another address (${info.delegate}) is approved to move USDC out of this wallet. Revoke that approval; every test and payment checks this again.`,
       });
     if (info.state === 'frozen')
       risks.push({
