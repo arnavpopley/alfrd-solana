@@ -66,6 +66,11 @@ await run(async () => {
     server.listen(port, '127.0.0.1', resolve);
   });
   console.log(`Janus buyer desk: http://localhost:${port}/template/desk/`);
+  console.log(
+    process.env.N8N_WEBHOOK_URL?.trim()
+      ? 'n8n alerts: on'
+      : 'n8n alerts: off (set N8N_WEBHOOK_URL in .env)',
+  );
   for (const track of ['payouts', 'invoices', 'agentic'])
     console.log(`Starter: http://localhost:${port}/template/${track}/`);
   const startUrl = `http://localhost:${port}${startPath ?? ''}`;
