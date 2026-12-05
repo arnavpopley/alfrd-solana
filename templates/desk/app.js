@@ -130,11 +130,13 @@ function paint(payee) {
         ),
       );
     actions.append(
-      el(
-        'a',
-        { href: explorer(payee.proof.returnSignature), target: '_blank', rel: 'noreferrer' },
-        'Test returned',
-      ),
+      payee.proof.method === 'signed-message'
+        ? el('span', { class: 'aside' }, 'Signed by wallet key')
+        : el(
+            'a',
+            { href: explorer(payee.proof.returnSignature), target: '_blank', rel: 'noreferrer' },
+            'Test returned',
+          ),
     );
   } else {
     actions.append(

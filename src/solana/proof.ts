@@ -1,5 +1,6 @@
 import { type Fetch } from '../payments/client.ts';
 import { address } from '../payments/values.ts';
+import { challengeMessage, verifySignedMessage } from './message.ts';
 import { inspectReturn, type Rejection } from './transactions.ts';
 
 export const TEST_AMOUNT = '0.01';
@@ -41,5 +42,43 @@ export async function checkProof(
     secondsBetween: sentAt !== null && returnedAt !== null ? returnedAt - sentAt : null,
     problems,
     explorers: { probe: probe.explorer, returned: back.explorer },
+  };
+}
+
+// The fee-free variant: the test payment must have landed, and the supplier's key must have
+// signed the challenge that names it. No second transaction exists to check.
+export async function checkSignedProof(
+  input: { probe: string; messageSignature: string; buyer: string; supplier: string },
+  fetcher: Fetch = fetch,
+) {
+  const buyer = address(input.buyer);
+  const supplier = address(input.supplier);
+  const probe = await inspectReturn(
+    input.probe,
+    { from: buyer, to: supplier, amount: TEST_AMOUNT },
+    fetcher,
+  );
+  const problems: string[] = [];
+  if (probe.status === 'not-finalized-or-unavailable')
+    problems.push('Test payment is not finalised yet, or this RPC node does not have it.');
+  else
+    for (const x of probe.rejections as Rejection[])
+      problems.push(`Test payment: ${x.reason} (${x.code}).`);
+  const message = challengeMessage({ wallet: supplier, buyer, probe: input.probe });
+  let signed = false;
+  try {
+    signed = verifySignedMessage(supplier, message, input.messageSignature);
+  } catch {
+    signed = false;
+  }
+  if (!signed) problems.push("Signature: it is not the supplier key's signature of the challenge.");
+  return {
+    pass: problems.length === 0,
+    buyer,
+    supplier,
+    amount: TEST_AMOUNT,
+    message,
+    problems,
+    explorers: { probe: probe.explorer },
   };
 }

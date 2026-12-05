@@ -99,3 +99,34 @@ test('a rate-limited RPC answer is retried, then read', async () => {
   assert.equal((await rpcPost(down, {}, 1)).status, 503);
   assert.equal(always, 3);
 });
+
+test('a signed-message proof passes only for the supplier key over this exact challenge', async () => {
+  const { generateKeyPairSync, sign } = await import('node:crypto');
+  const { base58Encode, challengeMessage } = await import('../../src/solana/message.ts');
+  const { checkSignedProof } = await import('../../src/solana/proof.ts');
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  const wallet = base58Encode(publicKey.export({ format: 'der', type: 'spki' }).subarray(12));
+  const signWith = (text: string) => base58Encode(sign(null, Buffer.from(text), privateKey));
+  const fetcher = chain({ [probe]: { from: buyer, time: 100 } });
+  const realChain = async (url: unknown, init?: { body?: unknown }) => {
+    const reply = await (await fetcher(url, init)).json();
+    if (reply.result) {
+      const swap = (o: string) => (o === supplier ? wallet : o);
+      for (const k of reply.result.transaction.message.accountKeys) k.pubkey = swap(k.pubkey);
+      for (const side of ['preTokenBalances', 'postTokenBalances'])
+        for (const bal of reply.result.meta[side]) bal.owner = swap(bal.owner);
+    }
+    return new Response(JSON.stringify(reply));
+  };
+  const message = challengeMessage({ wallet, buyer, probe });
+  const ok = await checkSignedProof(
+    { probe, messageSignature: signWith(message), buyer, supplier: wallet },
+    realChain,
+  );
+  assert.deepEqual(ok.problems, []);
+  const otherText = await checkSignedProof(
+    { probe, messageSignature: signWith(message + '!'), buyer, supplier: wallet },
+    realChain,
+  );
+  assert.equal(otherText.pass, false);
+});

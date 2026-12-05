@@ -27,6 +27,7 @@ export const verifiedPayee = (id: string, address: string): Payee => ({
   },
   proof: {
     probeSignature: '1'.repeat(64),
+    method: 'return',
     returnSignature: '1'.repeat(64),
     verifiedAt: '2026-12-01T10:01:00.000Z',
     expiresAt: '2099-01-01T00:00:00.000Z',

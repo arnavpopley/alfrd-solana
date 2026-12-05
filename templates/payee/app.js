@@ -6,6 +6,7 @@ const explorer = (signature) => `https://explorer.solana.com/tx/${signature}?clu
 const page = $('page');
 let current = null;
 let returnTo = null;
+let challenge = null;
 let probeAmount = '0.01';
 let returning = null;
 let timer = null;
@@ -98,7 +99,13 @@ function show(payee) {
     panel.append(
       el('h2', {}, 'Verified'),
       el('p', { class: 'mono' }, payee.address),
-      el('p', {}, 'This wallet received the test payment and sent it back. Anyone can check both:'),
+      el(
+        'p',
+        {},
+        payee.proof.method === 'signed-message'
+          ? 'This wallet received the test payment, and its key signed a message naming that payment:'
+          : 'This wallet received the test payment and sent it back. Anyone can check both:',
+      ),
       el(
         'ul',
         { class: 'proof' },
@@ -122,11 +129,17 @@ function show(payee) {
         el(
           'li',
           {},
-          el(
-            'a',
-            { href: explorer(payee.proof.returnSignature), target: '_blank', rel: 'noreferrer' },
-            'Test payment returned by you',
-          ),
+          payee.proof.method === 'signed-message'
+            ? 'You proved control by signing a message with this wallet’s key.'
+            : el(
+                'a',
+                {
+                  href: explorer(payee.proof.returnSignature),
+                  target: '_blank',
+                  rel: 'noreferrer',
+                },
+                'Test payment returned by you',
+              ),
         ),
       ),
       el(
@@ -183,6 +196,7 @@ function show(payee) {
         el('label', {}, 'Transaction signature', paste),
         el('div', { class: 'actions' }, check),
       ),
+      signBox(),
     );
   } else if (payee.address && payee.status === 'unverified') {
     panel.append(
@@ -212,6 +226,49 @@ function show(payee) {
         )
       : '';
   page.replaceChildren(steps, panel, change || '', fundsBox());
+}
+
+// A wallet with no SOL cannot pay the fee to send the test back; signing costs nothing.
+function signBox() {
+  if (!challenge) return '';
+  const pasted = el('input', {
+    placeholder: 'Message signature',
+    autocomplete: 'off',
+    spellcheck: 'false',
+    'aria-label': 'Message signature',
+  });
+  const note = el('div', { 'aria-live': 'polite' });
+  const submit = el('button', { type: 'button' }, 'Check my signature');
+  submit.addEventListener('click', async () => {
+    submit.disabled = true;
+    try {
+      const out = await api('/api/payee/sign', { token, signature: pasted.value.trim() });
+      if (out.state === 'waiting') {
+        note.replaceChildren(el('p', { class: 'aside' }, out.message));
+        submit.disabled = false;
+        return;
+      }
+      say();
+      show(out.payee);
+    } catch (error) {
+      note.replaceChildren(el('p', { class: 'build-note' }, error.message));
+      submit.disabled = false;
+    }
+  });
+  return el(
+    'details',
+    {},
+    el('summary', {}, 'No SOL for the network fee? Sign a message instead'),
+    el(
+      'p',
+      {},
+      'In your wallet app, use “Sign message” with this wallet and sign exactly this text. It costs nothing and moves no funds.',
+    ),
+    el('p', { class: 'mono' }, challenge),
+    el('label', {}, 'Signature', pasted),
+    el('div', { class: 'actions' }, submit),
+    note,
+  );
 }
 
 // The buyer's balance is public on-chain; this is a convenience, not a guarantee.
@@ -285,6 +342,7 @@ function fundsBox() {
 async function load() {
   const out = await api('/api/payee?t=' + encodeURIComponent(token));
   returnTo = out.returnTo;
+  challenge = out.challenge;
   probeAmount = out.probeAmount;
   return out.payee;
 }

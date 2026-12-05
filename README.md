@@ -34,7 +34,7 @@ It is not a letter of credit or a line of credit. A Satoshi test guarantees no p
 1. The buyer adds a supplier by name and accounts email. There is no address field on the buyer's side.
 2. The supplier opens a private link and sets their own wallet address.
 3. The buyer approves a 0.01 test USDC payment to that address. This proves the wallet can receive USDC.
-4. The supplier sends it back. This proves they control the wallet.
+4. The supplier sends it back. This proves they control the wallet. A new wallet often holds USDC but no SOL, so it cannot pay the fee to send anything. Such a supplier can instead sign a challenge with the wallet's key ("Sign message" in Phantom or Solflare), which costs nothing. The challenge names this attempt's test payment, so a signature from another attempt, another buyer or another key is refused.
 5. The server reads the finalised return transaction and passes the supplier only if all of these hold:
    - the supplier's address signed it;
    - exactly 0.01 USDC left token accounts owned by that address;
@@ -60,7 +60,15 @@ npm run proof -- YP16r2PCHN92zb7wk4YsEEGayfEbgLC6vgV7cUKqYQJNexjf2asCHJ7izqXoYTb
   D9Mqw7a28CBP9bfNVDGSHcZJdoK1BjBEoghGPAc6yoHP DBwH56drgaQvStHfkzBM9PGJivgvdJSND1kc2GkEreSK
 ```
 
-The arguments are the test payment, the return, the buyer's address and the supplier's address. It reads both transactions at `finalized` from public devnet and passes only if each leg moved exactly 0.01 test USDC between those two wallets, was signed by its sender, and the return came after the test payment. Give it any other supplier address and it fails.
+For a supplier who signed the challenge instead of returning the payment:
+
+```sh
+npm run proof -- --signed 5uTfxARaw1Mb4bh4xcps7xXQXGzVb3pEVqNdMVSwc8tGH83QaFJsTQfAMuptcLm3xBAZNwTrbdztnxdC3piKaBP3 \
+  2pdsSX2J4AinZ4CFAz4XP2BP1DkEk5SYMWCzYU28RYDdtvNcQKjZPrHZXQibjfKv8nYDFrB7doAyrkf6Qxk9R3LB \
+  D9Mqw7a28CBP9bfNVDGSHcZJdoK1BjBEoghGPAc6yoHP GD3RmFUWpRfZMq1AcjmL28NZuJ9fqSPJQTRbe25RPVa5
+```
+
+The arguments are the test payment, the return (or the message signature), the buyer's address and the supplier's address. It reads both transactions at `finalized` from public devnet and passes only if each leg moved exactly 0.01 test USDC between those two wallets, was signed by its sender, and the return came after the test payment. Give it any other supplier address and it fails.
 
 ## What we proved on devnet
 
@@ -72,6 +80,7 @@ All of this ran live on Solana devnet with test USDC on 5 December 2026:
 - approving the same batch again returned the original run and moved no funds;
 - a supplier who submitted another supplier's return transaction failed with `wrong_sender`.
 - a later batch of two invoices arrived on-chain within five seconds, and paying one of those invoices again in a new run was refused;
+- a supplier whose wallet is a plain key outside SDP, holding no SOL, received the test payment, proved control by signing the challenge on its page, and was then paid invoice `INV-3001`, which arrived on-chain;
 - a full rehearsal through the browser: a supplier set their wallet, the buyer approved the test, the supplier sent it back, two invoices were paid, and the same batch run again was refused as already existing.
 
 Provider status, on-chain success and payment attribution are different guarantees. The desk treats only a finalised transaction as proof.
@@ -85,6 +94,7 @@ Provider status, on-chain success and payment attribution are different guarante
 - `inspectReturn()` in `src/solana/transactions.ts`: the sender-side on-chain check.
 - `src/solana/proof.ts` and `npm run proof`: the public proof checker.
 - `src/solana/accounts.ts`: the token-delegate and frozen-account check.
+- `src/solana/message.ts`: the ed25519 challenge signature check for wallets without SOL.
 - In `examples/alfrd-kit/operations.ts`: the rule that refuses any payout or transfer to an address without a live pass, plus the payee's return transfer.
 - `templates/desk/` (the buyer's desk) and `templates/payee/` (the supplier's page).
 - Offline tests in `tests/web/payees.test.ts`, `tests/web/verify.test.ts`, `tests/kit/inspect-return.test.ts` and `tests/kit/proof.test.ts`.
@@ -93,7 +103,7 @@ Provider status, on-chain success and payment attribution are different guarante
 
 **Mocked**
 
-- The demo suppliers' wallets are sandbox wallets in our own SDP project, so the "send it back" button returns the payment through SDP on their behalf. A real supplier would send it from their own wallet and paste the transaction signature; the page supports this, but we have not run it on devnet.
+- Four demo suppliers' wallets are sandbox wallets in our own SDP project, so the "send it back" button returns the payment through SDP on their behalf. One supplier, Valparaiso Copper, has a plain key held outside SDP; it proved control by signing the challenge, with the signature made by a script standing in for a wallet app. Pasting a return transaction sent from a supplier's own wallet is supported but has not been run on devnet, because the public SOL faucet was exhausted at the venue.
 - The suppliers, their emails and the invoice numbers are invented. No email is sent; the buyer copies the supplier's link.
 - Everything runs on devnet with test USDC. Supplier records are a local JSON file.
 - The delegate check has run on devnet against clean wallets only. SDP has no way to set a delegate on a sandbox wallet, so the blocked path is covered by offline tests, not a live run.

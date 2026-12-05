@@ -258,6 +258,7 @@ export function createHandler(deps: WebDeps) {
         '/api/payees': verification.create,
         '/api/payee/address': verification.setAddress,
         '/api/payee/return': verification.giveBack,
+        '/api/payee/sign': verification.signChallenge,
         '/api/payees/probe/preview': verification.probePreview,
         '/api/payees/probe/execute': verification.probeExecute,
         '/api/payees/payout/preview': verification.payoutPreview,

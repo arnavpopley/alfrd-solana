@@ -2,6 +2,7 @@ import { type Client, type Fetch } from '../../src/payments/client.ts';
 import { demoAmount, record, signature, text, units } from '../../src/payments/values.ts';
 import { balance, wallets, type Wallet } from '../../src/payments/wallets.ts';
 import { walletRisks } from '../../src/solana/accounts.ts';
+import { challengeMessage, verifySignedMessage } from '../../src/solana/message.ts';
 import { explorer, inspectReturn, inspectTransaction } from '../../src/solana/transactions.ts';
 import { type createOperations, OperationError } from './operations.ts';
 import {
@@ -94,6 +95,25 @@ export function createVerification(deps: VerifyDeps) {
     announce(next);
     return { state: next.status, payee: payeeView(next) };
   }
+  // Returns a response when the test payment is not yet final or did not arrive; null when it
+  // landed exactly, so the caller can go on to judge the supplier's half.
+  async function probeLanded(payee: Payee, address: string) {
+    const probe = await inspectTransaction(
+      payee.probe?.signature ?? '',
+      { destination: address, amount: PROBE_AMOUNT },
+      deps.fetcher,
+    );
+    if (probe.status === 'not-finalized-or-unavailable')
+      return waiting(payee, 'Waiting for the test payment to become final.');
+    if (!('rejections' in probe)) throw new Error('Unexpected probe inspection');
+    const fault = probe.rejections[0];
+    if (!fault) return null;
+    return conclude(payee, {
+      ok: false,
+      code: failureCode(fault.code),
+      reason: `The test payment did not arrive: ${fault.reason}`,
+    });
+  }
   const waiting = (payee: Payee, message: string, returnSignature: string | null = null) => ({
     state: 'waiting' as const,
     message,
@@ -112,11 +132,53 @@ export function createVerification(deps: VerifyDeps) {
       return { payee: deskView(payee, deps.now()) };
     },
     async view(token: unknown) {
+      const payee = await withProbeSignature(await byToken(token));
+      const buyer = deps.sdp().wallet.address;
       return {
-        payee: payeeView(await byToken(token)),
+        payee: payeeView(payee),
         probeAmount: PROBE_AMOUNT,
-        returnTo: deps.sdp().wallet.address,
+        returnTo: buyer,
+        challenge:
+          payee.status === 'probe_sent' && payee.address && payee.probe?.signature
+            ? challengeMessage({ wallet: payee.address, buyer, probe: payee.probe.signature })
+            : null,
       };
+    },
+
+    // For a supplier wallet with no SOL to pay a fee: the test payment proves the wallet
+    // receives USDC, and an ed25519 signature over a challenge naming that payment proves the
+    // key holder controls it. A wrong signature is refused, not recorded as a failure.
+    async signChallenge(body: Record<string, unknown>) {
+      const found = await byToken(body.token);
+      if (found.status === 'verified') return { state: found.status, payee: payeeView(found) };
+      if (found.status !== 'probe_sent' || !found.probe || !found.address)
+        throw new OperationError(409, 'No test payment is waiting. Ask the buyer to send one.');
+      const payee = await withProbeSignature(found);
+      const address = found.address;
+      if (!payee.probe?.signature)
+        return waiting(payee, 'The test payment is on its way. Waiting for its transaction.');
+      const landed = await probeLanded(payee, address);
+      if (landed) return landed;
+      const message = challengeMessage({
+        wallet: address,
+        buyer: deps.sdp().wallet.address,
+        probe: payee.probe.signature,
+      });
+      const signed = field(() => text(body.signature).trim());
+      let valid = false;
+      try {
+        valid = verifySignedMessage(address, message, signed);
+      } catch {
+        valid = false;
+      }
+      if (!valid)
+        throw new OperationError(
+          400,
+          'That signature does not match this wallet and message. Sign the exact message shown.',
+        );
+      const risk = (await walletRisks(address, deps.fetcher))[0];
+      if (risk) return conclude(payee, { ok: false, code: risk.code, reason: risk.reason });
+      return conclude(payee, { ok: true, returnSignature: signed, method: 'signed-message' });
     },
     async setAddress(body: Record<string, unknown>) {
       const payee = await byToken(body.token);
@@ -185,21 +247,8 @@ export function createVerification(deps: VerifyDeps) {
       const { client, wallet } = deps.sdp();
       if (!payee.probe?.signature)
         return waiting(payee, 'The test payment is on its way. Waiting for its transaction.');
-      const probe = await inspectTransaction(
-        payee.probe.signature,
-        { destination: address, amount: PROBE_AMOUNT },
-        deps.fetcher,
-      );
-      if (probe.status === 'not-finalized-or-unavailable')
-        return waiting(payee, 'Waiting for the test payment to become final.');
-      if (!('rejections' in probe)) throw new Error('Unexpected probe inspection');
-      const probeFault = probe.rejections[0];
-      if (probeFault)
-        return conclude(payee, {
-          ok: false,
-          code: failureCode(probeFault.code),
-          reason: `The test payment did not arrive: ${probeFault.reason}`,
-        });
+      const landed = await probeLanded(payee, address);
+      if (landed) return landed;
 
       let returned: string | null;
       if (body.signature !== undefined && body.signature !== null && body.signature !== '') {

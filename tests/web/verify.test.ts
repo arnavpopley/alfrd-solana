@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { generateKeyPairSync, sign } from 'node:crypto';
 import { USDC_MINT } from '../../src/payments/values.ts';
+import { base58Encode } from '../../src/solana/message.ts';
 import { a, b, owner } from '../helpers/fixtures.ts';
 import { startApp, verifiedPayee } from '../helpers/server.ts';
 
@@ -10,6 +12,7 @@ const returnSig = '1'.repeat(63) + '2';
 const maria = { id: 'maria', name: 'Maria Silva', contact: 'maria@example.com' };
 
 type Chain = {
+  supplier?: string;
   delegate?: string;
   rpcDown?: boolean;
   finalized?: boolean;
@@ -50,11 +53,14 @@ function rpc(chain: Chain = {}) {
       sig === probeSig
         ? {
             blockTime: NOW / 1000,
-            transaction: { signatures: [sig], message: { accountKeys: [{ pubkey: a }] } },
+            transaction: {
+              signatures: [sig],
+              message: { accountKeys: [{ pubkey: chain.supplier ?? a }] },
+            },
             meta: {
               err: null,
               preTokenBalances: [],
-              postTokenBalances: [balance(0, a, '10000')],
+              postTokenBalances: [balance(0, chain.supplier ?? a, '10000')],
             },
           }
         : chain.finalized === false
@@ -85,8 +91,12 @@ async function desk(chain: Chain = {}) {
   const token = new URL(made.link, 'http://x').searchParams.get('t')!;
   return { web, token };
 }
-async function toProbeSent(web: Awaited<ReturnType<typeof startApp>>, token: string) {
-  assert.equal((await web.post('/api/payee/address', { token, address: a })).status, 200);
+async function toProbeSent(
+  web: Awaited<ReturnType<typeof startApp>>,
+  token: string,
+  wallet: string = a,
+) {
+  assert.equal((await web.post('/api/payee/address', { token, address: wallet })).status, 200);
   const preview = await web.post('/api/payees/probe/preview', { id: 'maria' });
   assert.equal(preview.json().preview.amount, '0.010000');
   const sent = await web.post('/api/payees/probe/execute', {
@@ -383,6 +393,59 @@ test('a probe previewed for one wallet is not sent after the supplier changes it
     assert.equal(sent.status, 409);
     assert.match(sent.json().error, /changed their wallet/);
     assert.equal(web.sdp.sends().length, 0);
+  } finally {
+    await web.close();
+  }
+});
+
+// A self-custodied supplier key, as a wallet app holds it.
+function supplierKey() {
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  const raw = publicKey.export({ format: 'der', type: 'spki' }).subarray(12);
+  return {
+    address: base58Encode(raw),
+    sign: (message: string) => base58Encode(sign(null, Buffer.from(message, 'utf8'), privateKey)),
+  };
+}
+
+test('a supplier with no SOL proves control by signing the challenge for this test', async () => {
+  const key = supplierKey();
+  const { web, token } = await desk({ supplier: key.address });
+  try {
+    await toProbeSent(web, token, key.address);
+    const view = (await web.call('GET', `/api/payee?t=${token}`)).json();
+    assert.match(view.challenge, new RegExp(`${key.address}.*${probeSig}.*${owner}`));
+
+    const forged = supplierKey().sign(view.challenge);
+    const wrong = await web.post('/api/payee/sign', { token, signature: forged });
+    assert.equal(wrong.status, 400, 'another key signing the same text is refused');
+    const stale = await web.post('/api/payee/sign', {
+      token,
+      signature: key.sign(view.challenge.replace(probeSig, returnSig)),
+    });
+    assert.equal(stale.status, 400, 'a signature naming another test payment is refused');
+    assert.equal(
+      (await web.call('GET', `/api/payee?t=${token}`)).json().payee.status,
+      'probe_sent',
+    );
+
+    const ok = await web.post('/api/payee/sign', { token, signature: key.sign(view.challenge) });
+    assert.equal(ok.json().state, 'verified');
+    assert.equal(ok.json().payee.proof.method, 'signed-message');
+    assert.equal(web.sdp.sends().length, 1, 'only the test payment moved funds');
+  } finally {
+    await web.close();
+  }
+});
+
+test('a signed challenge does not pass a wallet with a token delegate', async () => {
+  const key = supplierKey();
+  const { web, token } = await desk({ supplier: key.address, delegate: b });
+  try {
+    await toProbeSent(web, token, key.address);
+    const view = (await web.call('GET', `/api/payee?t=${token}`)).json();
+    const out = await web.post('/api/payee/sign', { token, signature: key.sign(view.challenge) });
+    assert.equal(out.json().payee.failure.code, 'delegated');
   } finally {
     await web.close();
   }

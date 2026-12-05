@@ -46,6 +46,9 @@ export interface Probe {
 }
 export interface Proof {
   probeSignature: string | null;
+  // `return`: a transaction sending the test back. `signed-message`: the supplier signed a
+  // challenge naming the test payment, for a wallet that holds no SOL to pay a fee.
+  method: 'return' | 'signed-message';
   returnSignature: string;
   verifiedAt: string;
   expiresAt: string;
@@ -67,7 +70,8 @@ export interface Payee {
   updatedAt: string;
 }
 export type Verdict =
-  { ok: true; returnSignature: string } | { ok: false; code: FailureCode; reason: string };
+  | { ok: true; returnSignature: string; method?: Proof['method'] }
+  | { ok: false; code: FailureCode; reason: string };
 
 const iso = (ms: number) => new Date(ms).toISOString();
 const slug = (v: unknown) => {
@@ -113,6 +117,7 @@ export function parsePayee(value: unknown): Payee {
     },
     proof: proof && {
       probeSignature: nullableSignature(proof.probeSignature),
+      method: proof.method === 'signed-message' ? 'signed-message' : 'return',
       returnSignature: signature(proof.returnSignature),
       verifiedAt: date(proof.verifiedAt),
       expiresAt: date(proof.expiresAt),
@@ -229,6 +234,7 @@ export function withVerdict(payee: Payee, verdict: Verdict, nowMs: number): Paye
     status: 'verified',
     proof: {
       probeSignature: payee.probe.signature,
+      method: verdict.method ?? 'return',
       returnSignature: signature(verdict.returnSignature),
       verifiedAt: iso(nowMs),
       expiresAt: iso(nowMs + PASS_TTL_MS),
