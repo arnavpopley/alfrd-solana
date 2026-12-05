@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 const LAUNCH_PAGES = {
   guide: '/guide/',
   payouts: '/template/payouts/',
+  desk: '/template/desk/',
   payments: '/template/invoices/',
   agents: '/template/agentic/',
 } as const;

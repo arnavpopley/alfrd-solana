@@ -51,16 +51,17 @@ This is not a new technique. Exchanges call it a Satoshi test, compliance vendor
 
 **Still unverified:** whether SDP itself has an ownership check somewhere outside the kit. Ask a mentor. If it does, drop that part of the claim.
 
-## Status
+## Status (12:50)
 
-**Done and pushed:**
+**Done, tested offline and proven on devnet:** pieces 2, 3 and 4. See the README's "What we proved on devnet". The kit's single-transfer route is gated too, so no route pays an unverified address; only the wallet test itself is exempt.
 
-- `examples/alfrd-kit/payees.ts`: payee record, state transitions, the `payable()` rule, look-alike detection, and a JSON-file store in `runs/` (gitignored).
-- `tests/web/payees.test.ts`: 12 tests. Full suite: 156 pass, 4 skipped (the kit's own), 0 fail.
+**Devnet state:** the payer is `cwlt_92927e19-395a-41cf-bc1d-1ee9e9a6fd34`, holding about 19.69 test USDC. Payees Maria, Ben and Chen are verified; Dana has no address (use her live in the video with sandbox wallet `7DJsuj61nds9KcZ2ojGtktD5hd7C7AKKAom92L1Nep5c`); Omar failed with `wrong_sender`. Batch reference `trial-001` is used, so record with `run-001`. Payee records live in `runs/` on the laptop that ran the demo.
 
-**Not started:** pieces 2 to 5 below, n8n, the README, and the video.
+**Not done:** the n8n workflow (the webhook hook exists), the video, and the team section of the README.
 
-**Not yet tested on devnet:** everything. No live payment has been run for this project.
+**Learned:** SDP sponsors fees, so no wallet needs SOL. The devnet RPC airdrop is closed; use `faucet.solana.com` if SOL is ever needed.
+
+The section below is the original plan, kept for reference.
 
 ## Remaining work
 

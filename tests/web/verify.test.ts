@@ -1,0 +1,208 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { USDC_MINT } from '../../src/payments/values.ts';
+import { a, b, owner } from '../helpers/fixtures.ts';
+import { startApp, verifiedPayee } from '../helpers/server.ts';
+
+const NOW = Date.parse('2026-12-05T12:00:00.000Z');
+const probeSig = '1'.repeat(64);
+const returnSig = '1'.repeat(63) + '2';
+const maria = { id: 'maria', name: 'Maria Silva', contact: 'maria@example.com' };
+
+type Chain = {
+  finalized?: boolean;
+  signer?: string;
+  from?: string;
+  blockTime?: number | null;
+};
+// A devnet RPC that knows two transactions: the probe to the payee and the return from them.
+function rpc(chain: Chain = {}) {
+  const from = chain.from ?? a;
+  return async (_url: unknown, init?: { body?: unknown }) => {
+    const sig = JSON.parse(String(init?.body)).params[0];
+    const balance = (accountIndex: number, account: string, amount: string) => ({
+      accountIndex,
+      mint: USDC_MINT,
+      owner: account,
+      uiTokenAmount: { amount, decimals: 6 },
+    });
+    const result =
+      sig === probeSig
+        ? {
+            blockTime: NOW / 1000,
+            transaction: { signatures: [sig], message: { accountKeys: [{ pubkey: a }] } },
+            meta: {
+              err: null,
+              preTokenBalances: [],
+              postTokenBalances: [balance(0, a, '10000')],
+            },
+          }
+        : chain.finalized === false
+          ? null
+          : {
+              blockTime: chain.blockTime === undefined ? NOW / 1000 + 5 : chain.blockTime,
+              transaction: {
+                signatures: [sig],
+                message: {
+                  accountKeys: [from, owner].map((pubkey) => ({
+                    pubkey,
+                    signer: pubkey === (chain.signer ?? from),
+                  })),
+                },
+              },
+              meta: {
+                err: null,
+                preTokenBalances: [balance(0, from, '10000'), balance(1, owner, '0')],
+                postTokenBalances: [balance(0, from, '0'), balance(1, owner, '10000')],
+              },
+            };
+    return new Response(JSON.stringify({ id: 1, result }));
+  };
+}
+async function desk(chain: Chain = {}) {
+  const web = await startApp({ now: () => NOW, fetcher: rpc(chain) }, undefined, []);
+  const made = (await web.post('/api/payees', maria)).json().payee;
+  const token = new URL(made.link, 'http://x').searchParams.get('t')!;
+  return { web, token };
+}
+async function toProbeSent(web: Awaited<ReturnType<typeof startApp>>, token: string) {
+  assert.equal((await web.post('/api/payee/address', { token, address: a })).status, 200);
+  const preview = await web.post('/api/payees/probe/preview', { id: 'maria' });
+  assert.equal(preview.json().preview.amount, '0.010000');
+  const sent = await web.post('/api/payees/probe/execute', {
+    id: 'maria',
+    token: preview.json().token,
+  });
+  assert.equal(sent.json().payee.status, 'probe_sent');
+}
+const batch = { reference: 'run-1', recipients: [{ id: 'maria', amount: '0.50' }] };
+
+test('a payee is paid only after the probe is returned from their own address', async () => {
+  const { web, token } = await desk();
+  try {
+    const own = await web.call('GET', `/api/payee?t=${token}`);
+    assert.equal(own.json().returnTo, owner);
+    assert.ok(!own.text.includes(maria.contact) && !own.text.includes(token));
+
+    const early = await web.post('/api/payees/payout/preview', batch);
+    assert.equal(early.json().token, undefined);
+    assert.match(early.json().preview.notes[0], /Maria Silva has not set a wallet address/);
+
+    await toProbeSent(web, token);
+    assert.equal(web.sdp.sends().length, 1);
+    assert.equal(web.sdp.sends()[0]?.body.destination, a);
+    const waitingBatch = await web.post('/api/payees/payout/preview', batch);
+    assert.match(waitingBatch.json().preview.notes[0], /has not proved control/);
+
+    const back = await web.post('/api/payee/return', { token, signature: returnSig });
+    assert.equal(back.json().state, 'verified');
+    assert.equal(back.json().payee.proof.returnSignature, returnSig);
+    assert.equal(back.json().payee.proof.probeSignature, probeSig);
+
+    const ready = await web.post('/api/payees/payout/preview', batch);
+    assert.equal(typeof ready.json().token, 'string');
+    assert.equal(ready.json().preview.recipients[0].destination, a);
+    assert.equal(web.sdp.executes().length, 1, 'only the probe has been sent');
+  } finally {
+    await web.close();
+  }
+});
+
+test('a return from another wallet fails the test and names the reason', async () => {
+  const { web, token } = await desk({ from: b });
+  try {
+    await toProbeSent(web, token);
+    const back = await web.post('/api/payee/return', { token, signature: returnSig });
+    assert.equal(back.json().state, 'failed');
+    assert.equal(back.json().payee.failure.code, 'wrong_sender');
+    const refused = await web.post('/api/payees/payout/preview', batch);
+    assert.equal(refused.json().token, undefined);
+    assert.match(refused.json().preview.notes[0], /failed the wallet test/);
+  } finally {
+    await web.close();
+  }
+});
+
+test('a return that predates the probe is a replay', async () => {
+  const { web, token } = await desk({ blockTime: NOW / 1000 - 3600 });
+  try {
+    await toProbeSent(web, token);
+    const back = await web.post('/api/payee/return', { token, signature: returnSig });
+    assert.equal(back.json().payee.failure.code, 'replayed');
+  } finally {
+    await web.close();
+  }
+});
+
+test('a return that is not final yet leaves the payee waiting, not verified or failed', async () => {
+  const { web, token } = await desk({ finalized: false });
+  try {
+    await toProbeSent(web, token);
+    const back = await web.post('/api/payee/return', { token, signature: returnSig });
+    assert.equal(back.json().state, 'waiting');
+    assert.equal(back.json().payee.status, 'probe_sent');
+    const none = await web.post('/api/payee/return', { token });
+    assert.equal(none.status, 400);
+    assert.match(none.json().error, /paste the transaction signature/);
+  } finally {
+    await web.close();
+  }
+});
+
+test('a probe approval cannot be spent on another payee, and a bad link opens nothing', async () => {
+  const { web, token } = await desk();
+  try {
+    await web.post('/api/payees', { id: 'ben', name: 'Ben', contact: 'ben@example.com' });
+    await web.post('/api/payee/address', { token, address: a });
+    const preview = await web.post('/api/payees/probe/preview', { id: 'maria' });
+    const wrong = await web.post('/api/payees/probe/execute', {
+      id: 'ben',
+      token: preview.json().token,
+    });
+    assert.equal(wrong.status, 400);
+    assert.equal(web.sdp.sends().length, 0);
+    assert.equal((await web.call('GET', '/api/payee?t=nope')).status, 404);
+    assert.equal((await web.post('/api/payee/address', { token, address: owner })).status, 400);
+  } finally {
+    await web.close();
+  }
+});
+
+test('the kit payout route refuses an address that is not a verified payee', async () => {
+  const web = await startApp({ now: () => NOW }, undefined, [verifiedPayee('ana', a)]);
+  try {
+    const rows = [
+      { reference: 'ana', destination: a, amount: '0.50' },
+      { reference: 'stranger', destination: b, amount: '0.30' },
+    ];
+    const mixed = await web.post('/api/payouts/preview', { reference: 'run-2', recipients: rows });
+    assert.equal(mixed.json().token, undefined);
+    assert.match(mixed.json().preview.notes[0], /stranger: this address does not belong/);
+
+    const ok = await web.post('/api/payouts/preview', {
+      reference: 'run-3',
+      recipients: rows.slice(0, 1),
+    });
+    // The pass is lost between preview and approval: the approval must not pay.
+    await web.payees.update('ana', (p) => ({ ...p, status: 'failed', proof: null }));
+    const late = await web.post('/api/ops/execute', { token: ok.json().token });
+    assert.equal(late.status, 409);
+    assert.equal(web.sdp.executes().length, 0);
+
+    const single = await web.post('/api/transfers/preview', {
+      reference: 'one-off',
+      destination: b,
+      amount: '0.10',
+    });
+    assert.equal(single.json().token, undefined);
+    assert.match(single.json().preview.notes[0], /does not belong to a registered payee/);
+    const probeDodge = await web.post('/api/transfers/preview', {
+      reference: 'probe-ana-1',
+      destination: a,
+      amount: '0.01',
+    });
+    assert.equal(probeDodge.json().token, undefined, 'a probe reference alone opens nothing');
+  } finally {
+    await web.close();
+  }
+});

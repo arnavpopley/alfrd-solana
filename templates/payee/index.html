@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <title>Verified payouts · Prove your wallet</title>
+    <link rel="stylesheet" href="../shared/base.css" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <strong>Verified payouts</strong>
+        <small>Your wallet</small>
+      </div>
+      <div class="header-end">
+        <span class="badge">Devnet test USDC</span>
+      </div>
+    </header>
+    <main>
+      <p class="eyebrow">Before you can be paid</p>
+      <h1 id="title">Prove your wallet</h1>
+      <p class="lede" id="lede">
+        Tell us where to pay you. We send a tiny test payment, you send it back, and that proves the
+        wallet works and is yours.
+      </p>
+      <div id="notice" class="notice" role="status" hidden></div>
+      <section id="page" aria-live="polite"></section>
+    </main>
+    <footer>This link is private to you. Do not share it.</footer>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

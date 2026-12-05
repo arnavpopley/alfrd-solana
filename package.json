@@ -11,6 +11,7 @@
     "quickstart": "node --env-file-if-exists=.env tools/cli/quickstart.ts",
     "guide": "node --env-file-if-exists=.env examples/alfrd-kit/server.ts guide",
     "guide:dev": "node --watch --env-file-if-exists=.env examples/alfrd-kit/server.ts guide --dev",
+    "desk": "node --env-file-if-exists=.env examples/alfrd-kit/server.ts desk",
     "payouts": "node --env-file-if-exists=.env examples/alfrd-kit/server.ts payouts",
     "payments": "node --env-file-if-exists=.env examples/alfrd-kit/server.ts payments",
     "agents": "node --env-file-if-exists=.env examples/alfrd-kit/server.ts agents",

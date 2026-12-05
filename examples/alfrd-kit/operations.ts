@@ -26,6 +26,7 @@ import { balance, type Wallet } from '../../src/payments/wallets.ts';
 import { explorer } from '../../src/solana/transactions.ts';
 import { chainEvidence } from '../../tools/cli/common.ts';
 import { hashInput, type Intent, type IntentStore, type Kind } from './intents.ts';
+import { payable, type PayeeStore } from './payees.ts';
 import { review } from './policy.ts';
 
 export class OperationError extends Error {
@@ -118,7 +119,7 @@ const ACTIONS = ['activate', 'collect', 'cancel'] as const;
 type Action = (typeof ACTIONS)[number];
 
 type Approved =
-  | { kind: 'transfer'; input: Transfer }
+  | { kind: 'transfer'; input: Transfer; probe?: true }
   | { kind: 'payout'; input: Payout }
   | { kind: 'invoice'; input: { reference: string; amount: string; expiresAt: string } }
   | { kind: 'subscription'; input: ReturnType<typeof parseSubscription>['input'] }
@@ -136,6 +137,9 @@ export interface OperationDeps {
   newToken: () => string;
   approvalMs: number;
   fetcher?: Fetch | undefined;
+  // With a payee store, a payout row is refused unless its address belongs to a payee
+  // holding a live wallet-test pass. The check runs at preview and again at approval.
+  payees?: PayeeStore | undefined;
 }
 
 export function createOperations(deps: OperationDeps) {
@@ -164,6 +168,16 @@ export function createOperations(deps: OperationDeps) {
     return found;
   }
   const repeat = (found: Intent | null) => (found ? found.status : null);
+  async function refusals(rows: readonly { reference: string; destination: string }[]) {
+    if (!deps.payees) return [];
+    const all = await deps.payees.list();
+    return rows.flatMap((row) => {
+      const payee = all.find((p) => p.address === row.destination);
+      if (!payee) return [`${row.reference}: this address does not belong to a registered payee.`];
+      const verdict = payable(payee, deps.now());
+      return verdict.ok ? [] : [verdict.reason ?? `${payee.name} is not verified.`];
+    });
+  }
 
   async function settle(base: Intent, work: () => Promise<Partial<Intent>>) {
     try {
@@ -212,9 +226,12 @@ export function createOperations(deps: OperationDeps) {
     ...extra,
   });
 
+  // A probe is the wallet test itself, so it is the one transfer allowed to an unverified
+  // payee. Only the verification flow passes it; no HTTP route can.
   async function preview(
     kind: 'transfer' | 'payout' | 'invoice' | 'subscription' | 'action',
     body: Record<string, unknown>,
+    options: { probe?: true } = {},
   ) {
     const { client, wallet } = deps.sdp();
     const field = <T>(work: () => T): T => {
@@ -229,24 +246,35 @@ export function createOperations(deps: OperationDeps) {
       const prior = await existing('transfer', parsed.input.reference, parsed.terms);
       const available = formatUnits(await balance(client, wallet));
       const verdict = await review({ ...parsed.input, from: wallet.address, available });
+      const refused =
+        options.probe || prior?.status === 'accepted' ? [] : await refusals([parsed.input]);
+      const ok = verdict.ok && refused.length === 0;
       const summary = {
         kind,
         ...parsed.input,
         from: wallet.address,
         available,
         repeat: repeat(prior),
-        notes: verdict.notes,
-        ok: verdict.ok,
+        notes: [...refused, ...verdict.notes],
+        ok,
       };
-      return verdict.ok
-        ? { preview: summary, token: approve({ kind, input: parsed.input }) }
+      return ok
+        ? {
+            preview: summary,
+            token: approve({
+              kind,
+              input: parsed.input,
+              ...(options.probe ? { probe: true } : {}),
+            }),
+          }
         : { preview: summary };
     }
     if (kind === 'payout') {
       const parsed = field(() => parsePayout(body, wallet.address));
       const prior = await existing('payout', parsed.input.reference, parsed.terms);
       const available = await balance(client, wallet);
-      const notes: string[] = [];
+      const notes: string[] =
+        prior?.status === 'accepted' ? [] : await refusals(parsed.input.recipients);
       if (units(parsed.total) > available) notes.push('The wallet does not hold enough test USDC.');
       if (!wallet.canExecute) notes.push('The wallet cannot send.');
       const summary = {
@@ -335,6 +363,10 @@ export function createOperations(deps: OperationDeps) {
       return store.exclusive('transfer', input.reference, async () => {
         const { prior, intent } = await begin('transfer', input.reference, { ...input }, input);
         if (prior?.status === 'accepted') return view(prior, { repeated: true });
+        if (!approved.probe) {
+          const refused = await refusals([input]);
+          if (refused.length) throw new OperationError(409, refused.join(' '));
+        }
         const available = formatUnits(await balance(client, wallet));
         const verdict = await review({ ...input, from: wallet.address, available });
         if (!verdict.ok) throw new OperationError(409, verdict.notes.join(' '));
@@ -349,8 +381,13 @@ export function createOperations(deps: OperationDeps) {
     if (approved.kind === 'payout') {
       const input = approved.input;
       return store.exclusive('payout', input.reference, async () => {
+        const before = await existing('payout', input.reference, input);
+        if (before?.status === 'accepted') return view(before, { repeated: true });
+        const refused = await refusals(
+          (before?.input as unknown as Payout | undefined)?.recipients ?? input.recipients,
+        );
+        if (refused.length) throw new OperationError(409, refused.join(' '));
         const { prior, intent } = await begin('payout', input.reference, { ...input }, input);
-        if (prior?.status === 'accepted') return view(prior, { repeated: true });
         const rows =
           (prior?.input as unknown as Payout | undefined)?.recipients ?? input.recipients;
         return view(
@@ -489,6 +526,27 @@ export function createOperations(deps: OperationDeps) {
     });
   }
 
+  // The payee's half of the wallet test: the probe goes back from the payee's own wallet.
+  // It shares the transfer intent and its lock, so a retry resumes the same return.
+  async function sendFrom(source: Wallet, input: Transfer) {
+    const { client } = deps.sdp();
+    return store.exclusive('transfer', input.reference, async () => {
+      const { prior, intent } = await begin(
+        'transfer',
+        input.reference,
+        { ...input, source: source.address },
+        input,
+      );
+      if (prior?.status === 'accepted') return view(prior, { repeated: true });
+      return view(
+        await settle(intent, async () => {
+          const sent = await sendPayment(client, source, input);
+          return { status: 'accepted', providerId: sent.id, result: transferResult(sent) };
+        }),
+      );
+    });
+  }
+
   async function execute(body: Record<string, unknown>) {
     const token = typeof body.token === 'string' ? body.token : '';
     const approval = approvals.get(token);
@@ -552,6 +610,7 @@ export function createOperations(deps: OperationDeps) {
   return {
     preview,
     execute,
+    sendFrom,
     status,
     intents: () => store.list(50),
     transfers: async (limit: number) =>

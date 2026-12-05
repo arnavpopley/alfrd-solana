@@ -7,6 +7,8 @@ import { run } from '../../tools/cli/common.ts';
 import { createHandler, type WebDeps } from './handler.ts';
 import { createEvidenceStore } from './evidence.ts';
 import { createIntentStore } from './intents.ts';
+import { createPayeeStore } from './payees.ts';
+import { webhookNotifier } from './verify.ts';
 import { launchPath, openBrowser } from './launch.ts';
 import { createDevReloader } from './dev-reload.ts';
 
@@ -43,6 +45,10 @@ await run(async () => {
     setup,
     projectId: (process.env.SDP_PROJECT_ID ?? '').trim() || undefined,
     intents: createIntentStore(runs),
+    payees: createPayeeStore(runs),
+    ...(process.env.N8N_WEBHOOK_URL?.trim()
+      ? { notify: webhookNotifier(process.env.N8N_WEBHOOK_URL.trim()) }
+      : {}),
     evidence: createEvidenceStore(runs),
     publicDir: new URL('./public/', import.meta.url),
     ...(dev
@@ -59,6 +65,7 @@ await run(async () => {
     server.once('error', reject);
     server.listen(port, '127.0.0.1', resolve);
   });
+  console.log(`Verified payouts desk: http://localhost:${port}/template/desk/`);
   for (const track of ['payouts', 'invoices', 'agentic'])
     console.log(`Starter: http://localhost:${port}/template/${track}/`);
   const startUrl = `http://localhost:${port}${startPath ?? ''}`;

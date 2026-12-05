@@ -9,6 +9,8 @@ import { createReceiptStore, type ReceiptStore } from '../../integrations/pay-sh
 import { buildEvidence, createEvidenceStore, type EvidenceStore } from './evidence.ts';
 import { createIntentStore, type IntentStore } from './intents.ts';
 import { createOperations, OperationError } from './operations.ts';
+import { createPayeeStore, type PayeeStore } from './payees.ts';
+import { createVerification } from './verify.ts';
 import { checkReadiness, type Setup } from './readiness.ts';
 import type { DevReloader } from './dev-reload.ts';
 
@@ -18,6 +20,8 @@ export interface WebDeps {
   setup?: Setup;
   projectId?: string | undefined;
   intents?: IntentStore;
+  payees?: PayeeStore;
+  notify?: (event: Record<string, unknown>) => void;
   evidence?: EvidenceStore;
   sellerReceipts?: ReceiptStore;
   publicDir: URL;
@@ -33,6 +37,9 @@ const TEMPLATE_DIR = '../../../templates/';
 const TEMPLATE_FILES = [
   ...['payouts', 'invoices', 'agentic'].flatMap((track) =>
     ['index.html', 'app.js', 'styles.css', track + '.js'].map((file) => track + '/' + file),
+  ),
+  ...['desk', 'payee'].flatMap((page) =>
+    ['index.html', 'app.js', 'styles.css'].map((file) => page + '/' + file),
   ),
   'shared/kit.js',
   'shared/workflow.js',
@@ -156,6 +163,7 @@ export function createHandler(deps: WebDeps) {
   const now = deps.now ?? Date.now;
   const newToken = deps.newToken ?? (() => randomBytes(24).toString('hex'));
   const store = deps.intents ?? createIntentStore('runs');
+  const payees = deps.payees ?? createPayeeStore('runs');
   const evidenceStore = deps.evidence ?? createEvidenceStore('runs');
   const sellerReceipts = deps.sellerReceipts ?? createReceiptStore('runs');
   const stamp = () => new Date(now()).toISOString();
@@ -168,6 +176,15 @@ export function createHandler(deps: WebDeps) {
     newToken,
     approvalMs: APPROVAL_MS,
     fetcher: deps.fetcher,
+    payees,
+  });
+  const verification = createVerification({
+    sdp,
+    payees,
+    operations,
+    now,
+    fetcher: deps.fetcher,
+    notify: deps.notify,
   });
 
   async function state() {
@@ -224,6 +241,25 @@ export function createHandler(deps: WebDeps) {
       return json(res, 200, { imported: await evidenceStore.list() });
     if (path.startsWith('/api/')) sdp();
     if (req.method === 'GET' && path === '/api/state') return json(res, 200, await state());
+    if (req.method === 'GET' && path === '/api/payees')
+      return json(res, 200, await verification.list());
+    if (req.method === 'GET' && path === '/api/payee')
+      return json(
+        res,
+        200,
+        await verification.view(new URL(req.url ?? '/', 'http://localhost').searchParams.get('t')),
+      );
+    if (req.method === 'POST') {
+      const action = {
+        '/api/payees': verification.create,
+        '/api/payee/address': verification.setAddress,
+        '/api/payee/return': verification.giveBack,
+        '/api/payees/probe/preview': verification.probePreview,
+        '/api/payees/probe/execute': verification.probeExecute,
+        '/api/payees/payout/preview': verification.payoutPreview,
+      }[path];
+      if (action) return json(res, 200, await action(await readBody(req)));
+    }
     const opsGet =
       /^\/api\/(transfers|payouts|invoices|subscriptions)\/([A-Za-z0-9_-]{1,100})$/.exec(path);
     if (req.method === 'GET' && opsGet) {

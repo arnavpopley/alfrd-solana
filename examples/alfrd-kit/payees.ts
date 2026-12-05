@@ -31,6 +31,7 @@ export const FAILURE_CODES = [
   'not_token_transfer',
   'tx_failed',
   'expired',
+  'replayed',
   'lookalike',
 ] as const;
 export type FailureCode = (typeof FAILURE_CODES)[number];

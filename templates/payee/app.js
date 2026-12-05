@@ -1,0 +1,236 @@
+import { $, api, el, money, say as sayIn } from '../shared/kit.js';
+
+const token = new URLSearchParams(location.search).get('t') ?? '';
+const say = (kind, message, details) => sayIn($('notice'), kind, message, details);
+const explorer = (signature) => `https://explorer.solana.com/tx/${signature}?cluster=devnet`;
+const page = $('page');
+let current = null;
+let returnTo = null;
+let probeAmount = '0.01';
+let returning = null;
+let timer = null;
+
+const step = (label, done, active) =>
+  el(
+    'li',
+    {},
+    el('span', {}, label),
+    el(
+      'span',
+      { class: 'status', 'data-progress': done ? 'done' : active ? 'pending' : 'unknown' },
+      done ? 'Done' : active ? 'Now' : 'Later',
+    ),
+  );
+
+function addressForm(label) {
+  const input = el('input', {
+    placeholder: 'Your Solana wallet address',
+    autocomplete: 'off',
+    spellcheck: 'false',
+    'aria-label': 'Wallet address',
+  });
+  const form = el(
+    'form',
+    { class: 'stack', novalidate: '' },
+    el('label', {}, 'Wallet address', input),
+    el('div', { class: 'actions' }, el('button', { type: 'submit', class: 'primary' }, label)),
+  );
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    try {
+      const out = await api('/api/payee/address', { token, address: input.value.trim() });
+      returning = null;
+      say('ok', 'Address saved. The payer will now send a test payment.');
+      show(out.payee);
+    } catch (error) {
+      say('error', error.message, error);
+    }
+  });
+  return form;
+}
+
+async function giveBack(signature) {
+  clearTimeout(timer);
+  returning = { signature: signature ?? returning?.signature ?? null, message: 'Checking…' };
+  show(current);
+  try {
+    const out = await api('/api/payee/return', {
+      token,
+      ...(returning.signature ? { signature: returning.signature } : {}),
+    });
+    if (out.state === 'waiting') {
+      returning = {
+        signature: out.returnSignature ?? returning.signature,
+        message: out.message + ' This takes up to half a minute.',
+      };
+      show(out.payee);
+      timer = setTimeout(() => giveBack(), 4000);
+      return;
+    }
+    returning = null;
+    say();
+    show(out.payee);
+  } catch (error) {
+    returning = null;
+    say('error', error.message, error);
+    show(current);
+  }
+}
+
+function show(payee) {
+  current = payee;
+  $('title').textContent =
+    payee.status === 'verified' ? 'Your wallet is verified' : 'Prove your wallet, ' + payee.name;
+  const steps = el(
+    'ol',
+    { class: 'steps' },
+    step('1. Set your wallet address', Boolean(payee.address), !payee.address),
+    step(
+      '2. Receive a ' + money(probeAmount) + ' USDC test payment',
+      payee.status === 'probe_sent' || payee.status === 'verified',
+      Boolean(payee.address) && payee.status === 'unverified',
+    ),
+    step('3. Send it back', payee.status === 'verified', payee.status === 'probe_sent'),
+  );
+  const panel = el('section', { class: 'panel' });
+  if (payee.status === 'verified' && payee.proof) {
+    panel.classList.add('verified');
+    panel.append(
+      el('h2', {}, 'Verified'),
+      el('p', { class: 'mono' }, payee.address),
+      el('p', {}, 'This wallet received the test payment and sent it back. Anyone can check both:'),
+      el(
+        'ul',
+        { class: 'proof' },
+        ...(payee.proof.probeSignature
+          ? [
+              el(
+                'li',
+                {},
+                el(
+                  'a',
+                  {
+                    href: explorer(payee.proof.probeSignature),
+                    target: '_blank',
+                    rel: 'noreferrer',
+                  },
+                  'Test payment sent to you',
+                ),
+              ),
+            ]
+          : []),
+        el(
+          'li',
+          {},
+          el(
+            'a',
+            { href: explorer(payee.proof.returnSignature), target: '_blank', rel: 'noreferrer' },
+            'Test payment returned by you',
+          ),
+        ),
+      ),
+      el(
+        'p',
+        { class: 'aside' },
+        'Valid until ' + new Date(payee.proof.expiresAt).toLocaleDateString() + '.',
+      ),
+    );
+  } else if (payee.status === 'probe_sent') {
+    const paste = el('input', {
+      placeholder: 'Transaction signature',
+      autocomplete: 'off',
+      spellcheck: 'false',
+      'aria-label': 'Transaction signature',
+    });
+    const back = el(
+      'button',
+      { type: 'button', class: 'primary', onclick: () => giveBack() },
+      'Send it back',
+    );
+    const check = el(
+      'button',
+      { type: 'button', onclick: () => giveBack(paste.value.trim()) },
+      'Check my return',
+    );
+    back.disabled = check.disabled = returning !== null;
+    panel.append(
+      el('h2', {}, 'Send the test payment back'),
+      el('p', { class: 'mono' }, payee.address),
+      el(
+        'p',
+        {},
+        'We sent ' + money(probeAmount) + ' USDC to this wallet. Send exactly that back.',
+      ),
+      el('div', { class: 'actions' }, back),
+      returning ? el('p', { class: 'aside' }, returning.message) : '',
+      el(
+        'details',
+        {},
+        el('summary', {}, 'Using your own wallet app?'),
+        el(
+          'p',
+          {},
+          'Send exactly ' + money(probeAmount) + ' USDC from your wallet to the address below.',
+        ),
+        el('p', { class: 'mono' }, returnTo ?? ''),
+        el('p', {}, 'Then paste the transaction signature here.'),
+        el('label', {}, 'Transaction signature', paste),
+        el('div', { class: 'actions' }, check),
+      ),
+    );
+  } else if (payee.address && payee.status === 'unverified') {
+    panel.append(
+      el('h2', {}, 'Waiting for the test payment'),
+      el('p', { class: 'mono' }, payee.address),
+      el('p', {}, 'The payer approves a ' + money(probeAmount) + ' USDC test payment next.'),
+      el('p', { class: 'aside' }, 'This page updates by itself.'),
+    );
+  } else {
+    if (payee.status === 'failed' && payee.failure)
+      panel.append(
+        el('h2', {}, 'The wallet test failed'),
+        el('p', { class: 'build-note' }, payee.failure.reason),
+        el('p', {}, 'Set your address again to start a new test.'),
+      );
+    else panel.append(el('h2', {}, 'Where should you be paid?'));
+    panel.append(addressForm('Save address'));
+  }
+  const change =
+    payee.address && payee.status !== 'failed'
+      ? el(
+          'details',
+          {},
+          el('summary', {}, 'Change my address'),
+          el('p', { class: 'aside' }, 'A new address always needs a new test.'),
+          addressForm('Save new address'),
+        )
+      : '';
+  page.replaceChildren(steps, panel, change || '');
+}
+
+async function load() {
+  const out = await api('/api/payee?t=' + encodeURIComponent(token));
+  returnTo = out.returnTo;
+  probeAmount = out.probeAmount;
+  return out.payee;
+}
+async function poll() {
+  if (returning === null && current && current.status !== 'verified') {
+    try {
+      const payee = await load();
+      const editing = page.contains(document.activeElement) && document.activeElement.value;
+      if (payee.status !== current.status && !editing) show(payee);
+    } catch {
+      /* The next poll tries again. */
+    }
+  }
+  setTimeout(poll, 4000);
+}
+
+try {
+  show(await load());
+  poll();
+} catch (error) {
+  $('lede').hidden = true;
+  say('error', error.message, error);
+}
