@@ -20,13 +20,37 @@ main {
   padding: clamp(1.5rem, 4vw, 3rem) clamp(1rem, 4vw, 3rem);
 }
 .hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: clamp(1.5rem, 4vw, 3.5rem);
+  align-items: center;
   margin-bottom: 1.8rem;
 }
 h1 {
-  max-width: 18ch;
-  font-size: clamp(2.3rem, 5vw, 4rem);
+  max-width: 22ch;
+  font-size: clamp(2.1rem, 4.2vw, 3.6rem);
   font-weight: 700;
   letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+.hero .lede {
+  max-width: 62ch;
+  font-size: clamp(1.02rem, 1.2vw, 1.18rem);
+}
+/* Wide screens: copy on the left, the round trip on the right, so the hero spans the page. */
+@media (min-width: 64rem) {
+  .hero {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  }
+  .hero > * {
+    grid-column: 1;
+  }
+  .hero > .schematic {
+    grid-column: 2;
+    grid-row: 1 / span 4;
+    max-width: none;
+    margin: 0;
+  }
 }
 .facts {
   display: flex;
@@ -248,5 +272,10 @@ td .wallet-change {
 @media (prefers-reduced-motion: reduce) {
   .schematic {
     display: none;
+  }
+}
+@media (min-width: 64rem) and (prefers-reduced-motion: reduce) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
