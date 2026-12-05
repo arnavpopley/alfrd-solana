@@ -7,7 +7,7 @@ import { explorer, inspectTransaction } from '../../src/solana/transactions.ts';
 import { hint } from './hints.ts';
 export function env(name: string): string {
   const v = process.env[name];
-  if (!v) throw new Error(`Set ${name} in .env (see "Start here" in README.md)`);
+  if (!v) throw new Error(`Set ${name} in .env (see "Start here" in KIT.md)`);
   return v;
 }
 export const client = () => createClient(env('SDP_API_KEY'));

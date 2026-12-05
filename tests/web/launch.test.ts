@@ -25,8 +25,8 @@ test('participant launch scripts keep the payout CLI and agent sandbox separate'
   assert.match(pkg.scripts.agentic ?? '', /integrations\/pay-sh\/agentic\.ts$/);
 });
 
-test('README puts the hackathon guide before the track launchers', async () => {
-  const readme = await readFile(new URL('../../README.md', import.meta.url), 'utf8');
+test('the kit guide (KIT.md) puts the hackathon guide before the track launchers', async () => {
+  const readme = await readFile(new URL('../../KIT.md', import.meta.url), 'utf8');
   const guideIndex = readme.indexOf('npm run guide');
   const firstTrackIndex = readme.indexOf('npm run payouts');
 
