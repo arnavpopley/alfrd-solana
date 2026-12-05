@@ -85,3 +85,17 @@ test('an unfinalised leg is reported, never passed', async () => {
   assert.equal(r.pass, false);
   assert.match(r.problems.join(), /not finalised/);
 });
+
+test('a rate-limited RPC answer is retried, then read', async () => {
+  const { rpcPost } = await import('../../src/solana/rpc.ts');
+  let calls = 0;
+  const flaky = async () =>
+    ++calls < 3 ? new Response('slow down', { status: 429 }) : new Response('{}');
+  const r = await rpcPost(flaky, {}, 1);
+  assert.equal(r.status, 200);
+  assert.equal(calls, 3);
+  let always = 0;
+  const down = async () => (always++, new Response('down', { status: 503 }));
+  assert.equal((await rpcPost(down, {}, 1)).status, 503);
+  assert.equal(always, 3);
+});

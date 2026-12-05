@@ -288,7 +288,10 @@ export function createDemoServer({ now = Date.now, newToken = () => crypto.rando
         batchStatus: failed ? 'partially_failed' : 'confirmed',
         recipients,
       };
-      return view(i, { explorers: [] });
+      return view(i, {
+        explorers: [],
+        onChain: recipients.map((r) => ({ reference: r.reference, state: 'no-transaction-yet' })),
+      });
     }
     if (kind === 'invoice') {
       i.detail = { ...i.detail, paidLate: false };

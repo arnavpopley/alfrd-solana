@@ -1,28 +1,22 @@
 import { readJson, type Fetch } from '../payments/client.ts';
 import { address, list, record, USDC_MINT } from '../payments/values.ts';
+import { rpcPost } from './rpc.ts';
 
-const RPC = 'https://api.devnet.solana.com';
 export type WalletRisk = { code: 'delegated' | 'frozen'; account: string; reason: string };
 
 // Passing the wallet test proves control of the key, not that nobody else can move the
 // funds. A token delegate (the approval a wallet drainer asks for) can sweep anything paid
 // in, and a frozen account cannot receive at all. An RPC failure throws: unknown is not safe.
 export async function walletRisks(owner: string, fetcher: Fetch = fetch): Promise<WalletRisk[]> {
-  const response = await fetcher(RPC, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    redirect: 'error',
-    signal: AbortSignal.timeout(15_000),
-    body: JSON.stringify({
-      jsonrpc: '2.0',
-      id: 1,
-      method: 'getTokenAccountsByOwner',
-      params: [
-        address(owner),
-        { mint: USDC_MINT },
-        { encoding: 'jsonParsed', commitment: 'finalized' },
-      ],
-    }),
+  const response = await rpcPost(fetcher, {
+    jsonrpc: '2.0',
+    id: 1,
+    method: 'getTokenAccountsByOwner',
+    params: [
+      address(owner),
+      { mint: USDC_MINT },
+      { encoding: 'jsonParsed', commitment: 'finalized' },
+    ],
   });
   if (!response.ok) throw new Error(`RPC HTTP ${response.status}`);
   const data = record(await readJson(response));

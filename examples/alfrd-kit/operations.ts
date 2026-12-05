@@ -24,7 +24,7 @@ import {
 } from '../../src/payments/values.ts';
 import { balance, type Wallet } from '../../src/payments/wallets.ts';
 import { walletRisks } from '../../src/solana/accounts.ts';
-import { explorer } from '../../src/solana/transactions.ts';
+import { explorer, inspectTransaction } from '../../src/solana/transactions.ts';
 import { chainEvidence } from '../../tools/cli/common.ts';
 import { hashInput, type Intent, type IntentStore, type Kind } from './intents.ts';
 import { payable, type PayeeStore } from './payees.ts';
@@ -169,7 +169,29 @@ export function createOperations(deps: OperationDeps) {
     return found;
   }
   const repeat = (found: Intent | null) => (found ? found.status : null);
-  async function refusals(rows: readonly { reference: string; destination: string }[]) {
+  // An invoice is paid once, whatever run it is in. A row whose reference is only the
+  // supplier ID carries no invoice number, so it is not checked here.
+  async function paidElsewhere(run: string, invoice: string, destination: string) {
+    const live: readonly string[] = ['accepted', 'submitted', 'unknown'];
+    for (const intent of await store.list(1000)) {
+      if (intent.kind !== 'payout' || intent.reference.toLowerCase() === run.toLowerCase())
+        continue;
+      if (!live.includes(intent.status)) continue;
+      const rows = (intent.input as unknown as Payout).recipients ?? [];
+      if (
+        rows.some(
+          (r) =>
+            r.reference.toLowerCase() === invoice.toLowerCase() && r.destination === destination,
+        )
+      )
+        return intent;
+    }
+    return null;
+  }
+  async function refusals(
+    rows: readonly { reference: string; destination: string }[],
+    run: string | null = null,
+  ) {
     if (!deps.payees) return [];
     const all = await deps.payees.list();
     const out: string[] = [];
@@ -183,6 +205,17 @@ export function createOperations(deps: OperationDeps) {
       if (!verdict.ok) {
         out.push(verdict.reason ?? `${payee.name} is not verified.`);
         continue;
+      }
+      if (run !== null && row.reference !== payee.id) {
+        const earlier = await paidElsewhere(run, row.reference, row.destination);
+        if (earlier) {
+          out.push(
+            earlier.status === 'accepted'
+              ? `Invoice ${row.reference} to ${payee.name} was already paid in run ${earlier.reference}.`
+              : `Invoice ${row.reference} to ${payee.name} is in run ${earlier.reference}, whose outcome is not known yet. Check that run first.`,
+          );
+          continue;
+        }
       }
       // A pass can go stale between payments, so the drainer check runs on every payout.
       try {
@@ -292,7 +325,9 @@ export function createOperations(deps: OperationDeps) {
       const prior = await existing('payout', parsed.input.reference, parsed.terms);
       const available = await balance(client, wallet);
       const notes: string[] =
-        prior?.status === 'accepted' ? [] : await refusals(parsed.input.recipients);
+        prior?.status === 'accepted'
+          ? []
+          : await refusals(parsed.input.recipients, parsed.input.reference);
       if (units(parsed.total) > available) notes.push('The wallet does not hold enough test USDC.');
       if (!wallet.canExecute) notes.push('The wallet cannot send.');
       const summary = {
@@ -403,6 +438,7 @@ export function createOperations(deps: OperationDeps) {
         if (before?.status === 'accepted') return view(before, { repeated: true });
         const refused = await refusals(
           (before?.input as unknown as Payout | undefined)?.recipients ?? input.recipients,
+          input.reference,
         );
         if (refused.length) throw new OperationError(409, refused.join(' '));
         const { prior, intent } = await begin('payout', input.reference, { ...input }, input);
@@ -601,7 +637,10 @@ export function createOperations(deps: OperationDeps) {
       const batch = await getPayout(client, intent.providerId);
       result = { batchId: batch.id, batchStatus: batch.status, recipients: batch.recipients };
       const signatures = batch.transfers.flatMap((t) => (t.signature ? [t.signature] : []));
-      extra = { explorers: signatures.map(explorer) };
+      extra = {
+        explorers: signatures.map(explorer),
+        onChain: await arrivals(batch.recipients, signatures),
+      };
     } else if (kind === 'invoice') {
       const { invoice, transfer } = await invoiceStatus(client, intent.providerId);
       result = {
@@ -625,6 +664,35 @@ export function createOperations(deps: OperationDeps) {
     });
     return view(saved, extra);
   }
+  // Provider status says SDP accepted or confirmed the batch; this reads each invoice's
+  // credit from the finalised chain record. A batch may span several transactions.
+  async function arrivals(
+    recipients: readonly { reference: string | null; destination: string; amount: string }[],
+    signatures: readonly string[],
+  ) {
+    return Promise.all(
+      recipients.map(async (r) => {
+        if (!signatures.length) return { reference: r.reference, state: 'no-transaction-yet' };
+        let pending = false;
+        for (const sig of signatures) {
+          try {
+            const seen = await inspectTransaction(
+              sig,
+              { destination: r.destination, amount: r.amount },
+              deps.fetcher,
+            );
+            if ('matchesExpected' in seen && seen.matchesExpected)
+              return { reference: r.reference, state: 'arrived', explorer: explorer(sig) };
+            if (seen.status === 'not-finalized-or-unavailable') pending = true;
+          } catch {
+            return { reference: r.reference, state: 'check-unavailable' };
+          }
+        }
+        return { reference: r.reference, state: pending ? 'not-final-yet' : 'not-found' };
+      }),
+    );
+  }
+
   return {
     preview,
     execute,

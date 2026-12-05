@@ -182,8 +182,30 @@ async function refresh() {
 const supplierAt = (address) =>
   [...known.values()].find((row) => row.payee.address === address)?.payee.name ?? null;
 
+const CHAIN_WORDS = {
+  arrived: ['On-chain: arrived, finalised', 'done'],
+  'not-final-yet': ['On-chain: not final yet', 'pending'],
+  'no-transaction-yet': ['On-chain: no transaction yet', 'pending'],
+  'not-found': ['On-chain: not found in the batch transaction', 'failed'],
+  'check-unavailable': ['On-chain: check unavailable', 'unknown'],
+};
+function chainLine(check) {
+  if (!check) return '';
+  const [label, tone] = CHAIN_WORDS[check.state] ?? ['On-chain: unknown', 'unknown'];
+  const badge = el('span', { class: 'status', 'data-progress': tone }, label);
+  return el(
+    'small',
+    {},
+    badge,
+    check.explorer
+      ? el('a', { href: check.explorer, target: '_blank', rel: 'noreferrer' }, ' open')
+      : '',
+  );
+}
+
 function render(view) {
   trackRef.value = view.reference;
+  const onChain = new Map((view.onChain || []).map((c) => [c.reference, c]));
   const recipients = view.detail?.recipients || [];
   result.hidden = false;
   result.replaceChildren(
@@ -215,10 +237,17 @@ function render(view) {
           ),
           statusBadge('payout', r.status),
           el('small', { class: 'mono' }, r.destination + (r.error ? ' · ' + r.error : '')),
+          chainLine(onChain.get(r.reference)),
         ),
       ),
     ),
-    el('p', { class: 'aside' }, 'Provider status is shown as reported. Open a link to check it.'),
+    el(
+      'p',
+      { class: 'aside' },
+      view.onChain
+        ? 'Provider status is as SDP reports it. The on-chain line is read from the finalised transaction.'
+        : 'Provider status is shown as reported. Check status to read the chain.',
+    ),
     explorerReferences(view),
   );
   if (view.failure) result.append(el('p', { class: 'build-note' }, view.failure));

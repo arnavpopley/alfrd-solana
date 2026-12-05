@@ -42,7 +42,8 @@ It is not a letter of credit or a line of credit. A Satoshi test guarantees no p
    - the transaction is newer than the test payment, so an old one cannot be replayed.
 6. The buyer pays invoices, not addresses: each row is a supplier, an invoice number and an amount. An invoice to a supplier without a live pass is blocked with a reason, for example "Invoice INV-1042 to Monterrey Fittings SA de CV is blocked: the supplier has not set a wallet address." The check runs when the batch is previewed and again when it is approved.
 7. A pass lasts 30 days. Changing the address discards it and starts a new test. An address that starts and ends like another supplier's address (the address-poisoning pattern) is refused for human review.
-8. Re-running a batch with the same reference returns the original run and pays nobody twice.
+8. Re-running a batch with the same reference returns the original run and pays nobody twice. An invoice number already paid to a supplier in any earlier run is refused in a new one, for example "Invoice INV-2001 to Lagos Leatherworks Ltd was already paid in run engineering-001"; if the earlier run's outcome is unknown, the desk asks you to check that run first.
+   Checking a run's status reads each invoice's credit from the finalised chain record, next to SDP's own status. On devnet the chain showed both invoices of a run as arrived and finalised while SDP still reported the batch as processing.
    Before every payout, and when a test is judged, the desk also reads the supplier's USDC token accounts on-chain. If another address holds a token approval (a delegate, which is what a wallet drainer asks for) the supplier fails with `delegated`, because passing the test proves control of the key, not that nobody else can move the funds. A frozen account fails with `frozen`. If the check cannot run, the invoice is blocked rather than paid.
 9. The supplier can check that the buyer's wallet covers what they are owed: a yes or no with the time it was checked, and a link to the buyer's wallet in the explorer. It is a balance at one moment, not a guarantee, because the buyer can still move the money.
 
@@ -70,6 +71,7 @@ All of this ran live on Solana devnet with test USDC on 5 December 2026:
 - a batch to the three verified suppliers was paid and confirmed;
 - approving the same batch again returned the original run and moved no funds;
 - a supplier who submitted another supplier's return transaction failed with `wrong_sender`.
+- a later batch of two invoices arrived on-chain within five seconds, and paying one of those invoices again in a new run was refused;
 - a full rehearsal through the browser: a supplier set their wallet, the buyer approved the test, the supplier sent it back, two invoices were paid, and the same batch run again was refused as already existing.
 
 Provider status, on-chain success and payment attribution are different guarantees. The desk treats only a finalised transaction as proof.

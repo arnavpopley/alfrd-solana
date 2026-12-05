@@ -40,7 +40,8 @@ const failureCode = (code: string): FailureCode =>
 
 export function createVerification(deps: VerifyDeps) {
   const { payees, operations } = deps;
-  const probeApprovals = new Map<string, string>();
+  // A probe approval names the supplier and the exact wallet and attempt it was previewed for.
+  const probeApprovals = new Map<string, { id: string; address: string; attempt: number }>();
   const fundChecks = new Map<string, number[]>();
   const stamp = () => new Date(deps.now()).toISOString();
   const field = <T>(work: () => T): T => {
@@ -144,15 +145,26 @@ export function createVerification(deps: VerifyDeps) {
         { reference: probeReference(payee), destination: payee.address, amount: PROBE_AMOUNT },
         { probe: true },
       );
-      if ('token' in out && out.token) probeApprovals.set(out.token, payee.id);
+      if ('token' in out && out.token)
+        probeApprovals.set(out.token, {
+          id: payee.id,
+          address: payee.address,
+          attempt: payee.attempt,
+        });
       return { ...out, payee: { id: payee.id, name: payee.name } };
     },
     async probeExecute(body: Record<string, unknown>) {
       const payee = await byId(body.id);
       const token = typeof body.token === 'string' ? body.token : '';
-      if (probeApprovals.get(token) !== payee.id)
-        throw new OperationError(400, 'This approval is not for this payee. Preview again.');
+      const approval = probeApprovals.get(token);
+      if (approval?.id !== payee.id)
+        throw new OperationError(400, 'This approval is not for this supplier. Preview again.');
       probeApprovals.delete(token);
+      if (approval.address !== payee.address || approval.attempt !== payee.attempt)
+        throw new OperationError(
+          409,
+          'The supplier changed their wallet after this preview. Nothing was sent. Preview again.',
+        );
       const sent = await operations.execute({ token });
       const next = await payees.update(payee.id, (p) =>
         p.status === 'verified' ? p : withProbe(p, { signature: signatureOf(sent) }, deps.now()),

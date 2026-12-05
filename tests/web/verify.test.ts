@@ -332,3 +332,58 @@ test('a verified supplier whose wallet gains a delegate, or cannot be checked, i
     }
   }
 });
+
+test('an invoice already paid in one run is refused in another, and a blank one is not checked', async () => {
+  const web = await startApp({ now: () => NOW }, undefined, [verifiedPayee('ana', a)]);
+  try {
+    const first = await web.post('/api/payees/payout/preview', {
+      reference: 'run-a',
+      recipients: [{ id: 'ana', invoice: 'INV-500', amount: '0.20' }],
+    });
+    assert.equal((await web.post('/api/ops/execute', { token: first.json().token })).status, 200);
+    const again = await web.post('/api/payees/payout/preview', {
+      reference: 'run-b',
+      recipients: [{ id: 'ana', invoice: 'inv-500', amount: '0.20' }],
+    });
+    assert.equal(again.json().token, undefined);
+    assert.deepEqual(again.json().preview.notes, [
+      'Invoice inv-500 to ana was already paid in run run-a.',
+    ]);
+    const viaKit = await web.post('/api/payouts/preview', {
+      reference: 'run-c',
+      recipients: [{ reference: 'INV-500', destination: a, amount: '0.20' }],
+    });
+    assert.equal(viaKit.json().token, undefined, 'the kit route cannot pay it again either');
+    const sameRun = await web.post('/api/payees/payout/preview', {
+      reference: 'run-a',
+      recipients: [{ id: 'ana', invoice: 'INV-500', amount: '0.20' }],
+    });
+    assert.equal(sameRun.json().preview.repeat, 'accepted', 'the same run resumes, not refused');
+    const noInvoice = await web.post('/api/payees/payout/preview', {
+      reference: 'run-d',
+      recipients: [{ id: 'ana', amount: '0.20' }],
+    });
+    assert.equal(typeof noInvoice.json().token, 'string');
+    assert.equal(web.sdp.executes().length, 1);
+  } finally {
+    await web.close();
+  }
+});
+
+test('a probe previewed for one wallet is not sent after the supplier changes it', async () => {
+  const { web, token } = await desk();
+  try {
+    await web.post('/api/payee/address', { token, address: a });
+    const preview = await web.post('/api/payees/probe/preview', { id: 'maria' });
+    await web.post('/api/payee/address', { token, address: b });
+    const sent = await web.post('/api/payees/probe/execute', {
+      id: 'maria',
+      token: preview.json().token,
+    });
+    assert.equal(sent.status, 409);
+    assert.match(sent.json().error, /changed their wallet/);
+    assert.equal(web.sdp.sends().length, 0);
+  } finally {
+    await web.close();
+  }
+});

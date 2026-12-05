@@ -1,4 +1,5 @@
 import { readJson, type Fetch } from '../payments/client.ts';
+import { rpcPost } from './rpc.ts';
 import {
   address,
   list,
@@ -9,7 +10,6 @@ import {
   formatUnits,
   units,
 } from '../payments/values.ts';
-const RPC = 'https://api.devnet.solana.com';
 export type RejectionCode =
   | 'tx_failed'
   | 'wrong_sender'
@@ -192,20 +192,14 @@ export async function inspectReturn(
 // Reads at finalized commitment only: a null result means not finalized yet or unknown to
 // this RPC node, never that the transaction failed.
 async function finalizedTransaction(txid: string, fetcher: Fetch) {
-  const response = await fetcher(RPC, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    redirect: 'error',
-    signal: AbortSignal.timeout(15_000),
-    body: JSON.stringify({
-      jsonrpc: '2.0',
-      id: 1,
-      method: 'getTransaction',
-      params: [
-        txid,
-        { encoding: 'jsonParsed', commitment: 'finalized', maxSupportedTransactionVersion: 0 },
-      ],
-    }),
+  const response = await rpcPost(fetcher, {
+    jsonrpc: '2.0',
+    id: 1,
+    method: 'getTransaction',
+    params: [
+      txid,
+      { encoding: 'jsonParsed', commitment: 'finalized', maxSupportedTransactionVersion: 0 },
+    ],
   });
   if (!response.ok) throw new Error(`RPC HTTP ${response.status}`);
   const data = record(await readJson(response));
