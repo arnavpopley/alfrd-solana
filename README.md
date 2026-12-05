@@ -1,6 +1,6 @@
 # Verified payouts
 
-**Alfrd Hackathon · Solana track (Money That Moves) · 5 December 2026**
+**Team qs2 · Alfrd Hackathon · Solana track (Money That Moves) · 5 December 2026**
 
 For a buyer paying overseas suppliers in stablecoins: a supplier's wallet must pass an automatic, two-way test payment (a Satoshi test) before any invoice is paid to it. The buyer adds suppliers by name and never types an address. Each supplier sets their own wallet, receives 0.01 test USDC and sends it back, and the desk checks on-chain that the return left that exact address before it pays any invoice to it.
 
